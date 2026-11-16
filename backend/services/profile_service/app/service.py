@@ -605,14 +605,18 @@ def get_my_profile(
 
     if principal.role == "farmer":
         try:
-            with engine.begin() as conn:
+            # Dashboard bootstrap is a read. Avoid opening a write transaction
+            # and taking FOR UPDATE on every login; that lock is only needed
+            # when an account still requires lazy profile creation.
+            with engine.connect() as conn:
                 profile = get_farmer_by_user_id(
                     conn,
                     principal.user_id,
-                    for_update=True,
+                    for_update=False,
                 )
 
-                if profile is None:
+            if profile is None:
+                with engine.begin() as conn:
                     profile = ensure_farmer_profile(
                         conn,
                         principal.user_id,

@@ -96,9 +96,10 @@ export default function AppTopbar() {
             type="button"
             onClick={() => setConfirmLogout(true)}
             disabled={loggingOut}
-            className="flex h-11 items-center gap-1.5 rounded-full border border-[var(--mt-line)] bg-white px-3.5 text-[13px] font-bold text-[var(--mt-ink-soft)] transition-colors hover:bg-[var(--mt-paper-warm)] disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex h-11 items-center gap-1.5 rounded-full border border-[var(--mt-line)] bg-white px-3.5 text-[13px] font-bold text-transparent transition-colors hover:bg-[var(--mt-paper-warm)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <LogOut className="h-4 w-4 text-rose-500" aria-hidden="true" />
+            <span className="text-[var(--mt-ink-soft)]">{loggingOut ? languageString("loggingOut", locale) : languageString("logout", locale)}</span>
             <span className="hidden sm:inline">{loggingOut ? "Logging out…" : "Log out"}</span>
           </button>
         </div>

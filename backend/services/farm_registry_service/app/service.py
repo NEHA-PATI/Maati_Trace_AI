@@ -313,6 +313,21 @@ def list_farmer_farms_for_requester(context: RequestContext, farmer_id: UUID) ->
     return repository.list_farms_by_farmer(farmer_id)
 
 
+def set_farm_active_for_requester(context: RequestContext, farm_id: UUID, is_active: bool) -> dict[str, Any]:
+    actor = resolve_actor(context)
+    farm = repository.get_farm_any_status(farm_id)
+    if farm is None:
+        raise FarmRegistryError("FARM_NOT_FOUND", "Farm was not found.", 404)
+    _authorize_farm_read(actor, farm)
+    try:
+        updated = repository.set_farm_active(farm_id, is_active)
+    except FarmRegistryRepositoryError as exc:
+        raise _repository_failure(exc) from exc
+    if updated is None:
+        raise FarmRegistryError("FARM_NOT_FOUND", "Farm was not found.", 404)
+    return updated
+
+
 def get_farmer_summary_for_requester(context: RequestContext, farmer_id: UUID) -> dict[str, Any]:
     actor = resolve_actor(context)
     target = profile_client.validate_farmer_internal(farmer_id, context.correlation_id)

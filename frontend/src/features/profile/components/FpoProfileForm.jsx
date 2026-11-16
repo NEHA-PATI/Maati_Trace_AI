@@ -25,6 +25,7 @@ import {
 } from "@/features/profile/profileMappers";
 import { fpoProfileSchema } from "@/features/profile/profileSchemas";
 import { useProfileLocations } from "@/features/profile/hooks/useProfileLocations";
+import { useTranslation, displayLocationOption } from "@/features/i18n";
 import { ProfileControls } from "@/features/profile/components/ProfileControls";
 import {
   ProfileGrid,
@@ -78,6 +79,7 @@ export function FpoProfileForm({
   savedAt,
   showControls = true,
 }) {
+  const { locale } = useTranslation();
   const [submitError, setSubmitError] =
     useState(null);
 
@@ -401,8 +403,8 @@ export function FpoProfileForm({
               );
             }}
           >
-            <option value="Odisha">
-              Odisha
+              <option value="Odisha">
+              {displayLocationOption({ state_name: "Odisha" }, "state", locale)}
             </option>
             {states.map((state) => {
               const name =
@@ -417,7 +419,7 @@ export function FpoProfileForm({
                   key={name}
                   value={name}
                 >
-                  {name}
+                  {displayLocationOption(state, "state", locale)}
                 </option>
               );
             })}
@@ -460,7 +462,7 @@ export function FpoProfileForm({
                   key={name}
                   value={name}
                 >
-                  {name}
+                  {displayLocationOption(district, "district", locale)}
                 </option>
               );
             })}
@@ -520,7 +522,7 @@ export function FpoProfileForm({
                   key={code || name}
                   value={code}
                 >
-                  {name}
+                  {displayLocationOption(block, "block", locale)}
                 </option>
               );
             })}

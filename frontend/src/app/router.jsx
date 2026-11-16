@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate, Outlet } from "react-router-dom";
 
 import ScrollToTop from "@/components/ScrollToTop";
@@ -69,14 +70,15 @@ import SystemManagementPage from "@/pages/SystemManagementPage";
 import HistoricalAcquisitionPage from "@/pages/HistoricalAcquisitionPage";
 import BulkUpload from "@/pages/BulkUpload";
 import FarmRegister from "@/pages/FarmRegister";
-import FarmerProfile from "@/pages/FarmerProfile";
+// Keep Leaflet and dashboard-only visualization code out of the login bundle.
+const FarmerProfile = lazy(() => import("@/pages/FarmerProfile"));
 import FpoAdminPage from "@/pages/FpoAdminPage";
 import FarmerFpoPage from "@/pages/FarmerFpoPage";
 import FarmerFarmFpoRelationshipPage from "@/pages/FarmerFarmFpoRelationshipPage";
 import FarmerImportedOnboardingPage from "@/pages/FarmerImportedOnboardingPage";
 import FpoRelationshipsPage from "@/pages/FpoRelationshipsPage";
 import Home from "@/pages/Home";
-import LandIntelligence from "@/pages/LandIntelligence";
+const LandIntelligence = lazy(() => import("@/pages/LandIntelligence"));
 import MyFpo from "@/pages/MyFpo";
 import Notifications from "@/pages/Notifications";
 import OurMethod from "@/pages/OurMethod";
@@ -87,7 +89,9 @@ function RouteLayout() {
   return (
     <>
       <ScrollToTop />
-      <Outlet />
+      <Suspense fallback={<div className="min-h-screen bg-[var(--mt-paper)]" aria-label="Loading page" />}>
+        <Outlet />
+      </Suspense>
     </>
   );
 }

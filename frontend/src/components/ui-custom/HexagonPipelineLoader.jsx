@@ -1,5 +1,6 @@
 import * as React from "react";
 import { AnimatePresence, motion as Motion } from "framer-motion";
+import { useTranslation, translateLiteral } from "@/features/i18n";
 
 const STAGE_DURATION = 1900;
 const MESSAGE_DURATION = 15000;
@@ -150,6 +151,8 @@ export default function HexagonPipelineLoader({
   warning = null,
   actions = [],
 }) {
+  const { locale } = useTranslation();
+  const copy = React.useCallback((value) => translateLiteral(value, locale), [locale]);
   const hexRefs = React.useRef({});
   const positionsRef = React.useRef([]);
   const rootRef = React.useRef(null);
@@ -261,12 +264,12 @@ export default function HexagonPipelineLoader({
 
   const done = safeCurrentStep >= steps.length - 1 && !failure && !warning;
   const stageLabel = failure
-    ? "Pipeline could not be completed"
+    ? copy("Pipeline could not be completed")
     : warning
-      ? "Analysis completed with warnings"
+      ? copy("Analysis completed with warnings")
       : done
-        ? "Your land insights are ready"
-        : FRIENDLY_PROGRESS_MESSAGES[messageIndex];
+        ? copy("Your land insights are ready")
+        : copy(FRIENDLY_PROGRESS_MESSAGES[messageIndex]);
   const progress = done
     ? 100
     : Math.round(((visualStep + 1) / Math.max(steps.length, 1)) * 100);
@@ -333,10 +336,10 @@ export default function HexagonPipelineLoader({
                 </Motion.div>
 
                 <p className="mt-3 text-[21px] tracking-wide text-slate-400">
-                  {warning ? "Completed with warnings" : done ? "Processing complete" : `${progress}% complete`}
+                  {warning ? copy("Completed with warnings") : done ? copy("Processing complete") : `${progress}${copy("% complete")}`}
                 </p>
                 <p className="mt-1 text-[15px] font-semibold tracking-wide text-slate-400">
-                  Task {done ? steps.length : Math.min(visualStep + 1, steps.length)} of {steps.length}
+                  {copy("Task")} {done ? steps.length : Math.min(visualStep + 1, steps.length)} {copy("of")} {steps.length}
                 </p>
 
                 {actions.length ? (

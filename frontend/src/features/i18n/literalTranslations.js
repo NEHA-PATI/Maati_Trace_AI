@@ -273,7 +273,7 @@ export const LITERAL_TRANSLATIONS = Object.freeze({
   "A combined crop-health score. Higher values mean the crop signals are more supportive overall.": "ଫସଲ ସ୍ୱାସ୍ଥ୍ୟର ଏକ ମିଶ୍ରିତ ସ୍କୋର। ଅଧିକ ମୂଲ୍ୟ ଫସଲ ପାଇଁ ଅଧିକ ସହାୟକ ସ୍ଥିତି ଦର୍ଶାଏ।",
   "The current moisture condition around the crop, combining canopy and root-zone moisture observations.": "ଛତା ଏବଂ ମୂଳ ଅଞ୍ଚଳର ଆର୍ଦ୍ରତା ନିରୀକ୍ଷଣକୁ ମିଶାଇ ଫସଲ ଚାରିପାଖର ବର୍ତ୍ତମାନ ଆର୍ଦ୍ରତା ସ୍ଥିତି।",
   "How supportive the observed vegetation level and growth direction are for the selected crop.": "ଦେଖାଯାଇଥିବା ଉଦ୍ଭିଦ ସ୍ତର ଏବଂ ବୃଦ୍ଧି ଦିଗ ବଛାଯାଇଥିବା ଫସଲ ପାଇଁ କେତେ ସହାୟକ।",
-  "How unusual the current crop growth is compared with its recent history, nearby H3 cells, and expected trajectory.": "ନିକଟ ଇତିହାସ, ନିକଟସ୍ଥ H3 ସେଲ୍ ଏବଂ ଆଶା କରାଯାଇଥିବା ଗତିପଥ ତୁଳନାରେ ବର୍ତ୍ତମାନ ଫସଲ ବୃଦ୍ଧି କେତେ ଅସାମାନ୍ୟ।",
+  "How unusual the current crop growth is compared with its recent history, nearby grid cells, and expected trajectory.": "ନିକଟ ଇତିହାସ, ନିକଟସ୍ଥ ଗ୍ରିଡ୍ ସେଲ୍ ଏବଂ ଆଶା କରାଯାଇଥିବା ଗତିପଥ ତୁଳନାରେ ବର୍ତ୍ତମାନ ଫସଲ ବୃଦ୍ଧି କେତେ ଅସାମାନ୍ୟ।",
   "This signal has not been calculated yet.": "ଏହି ସଙ୍କେତ ଏପର୍ଯ୍ୟନ୍ତ ଗଣନା କରାଯାଇନାହିଁ।",
   "Calculated crop intelligence is not available yet.": "ଗଣନା କରାଯାଇଥିବା ଫସଲ ସୂଚନା ଏପର୍ଯ୍ୟନ୍ତ ଉପଲବ୍ଧ ନାହିଁ।",
   "The calculated crop signals look stable overall right now.": "ଗଣନା କରାଯାଇଥିବା ଫସଲ ସଙ୍କେତଗୁଡ଼ିକ ବର୍ତ୍ତମାନ ସାମଗ୍ରିକ ଭାବରେ ସ୍ଥିର ଦେଖାଯାଉଛି।",
@@ -313,11 +313,99 @@ export const LITERAL_TRANSLATIONS = Object.freeze({
   "Farmer-facing metric content": "ଚାଷୀଙ୍କ ପାଇଁ ମେଟ୍ରିକ୍ ବିଷୟବସ୍ତୁ",
   "Save content draft": "ବିଷୟବସ୍ତୁ ଡ୍ରାଫ୍ଟ ସଂରକ୍ଷଣ କରନ୍ତୁ",
   "No metric content is available yet.": "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ମେଟ୍ରିକ୍ ବିଷୟବସ୍ତୁ ଉପଲବ୍ଧ ନାହିଁ।",
+  "Unable to load land intelligence.": "ଜମି ସୂଚନା ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।",
+  "Pipeline failed": "ପ୍ରକ୍ରିୟା ବିଫଳ ହୋଇଛି",
+  "Analysis complete": "ବିଶ୍ଳେଷଣ ସମାପ୍ତ",
+  "Analysis still running": "ବିଶ୍ଳେଷଣ ଚାଲିଛି",
+  "Analysis is still running. Reopen this farm to check its status.": "ବିଶ୍ଳେଷଣ ଏପର୍ଯ୍ୟନ୍ତ ଚାଲିଛି। ସ୍ଥିତି ଯାଞ୍ଚ କରିବାକୁ ଏହି ଜମିକୁ ପୁଣି ଖୋଲନ୍ତୁ।",
+  "Analysis completed, but the page refresh failed. Please retry.": "ବିଶ୍ଳେଷଣ ସମାପ୍ତ ହୋଇଛି, କିନ୍ତୁ ପୃଷ୍ଠା ରିଫ୍ରେଶ ବିଫଳ ହୋଇଛି। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
+  "Analysis completed with source-data warnings. See stage details.": "ସ୍ରୋତ ତଥ୍ୟ ସତର୍କତା ସହିତ ବିଶ୍ଳେଷଣ ସମାପ୍ତ ହୋଇଛି। ପର୍ଯ୍ୟାୟ ବିବରଣୀ ଦେଖନ୍ତୁ।",
+  "Land analysis pipeline": "ଜମି ବିଶ୍ଳେଷଣ ପ୍ରକ୍ରିୟା",
+  "Retry Analysis": "ପୁନର୍ବାର ବିଶ୍ଳେଷଣ କରନ୍ତୁ",
+  "Your farm": "ଆପଣଙ୍କ ଜମି",
+  "Crop not configured": "ଫସଲ ବିନ୍ୟାସ ହୋଇନାହିଁ",
+  "A new analysis is still running. The values below are from the latest completed analysis and will refresh automatically when this run finishes.": "ନୂତନ ବିଶ୍ଳେଷଣ ଏପର୍ଯ୍ୟନ୍ତ ଚାଲିଛି। ତଳେ ଦିଆଯାଇଥିବା ମୂଲ୍ୟଗୁଡ଼ିକ ଶେଷ ସମାପ୍ତ ବିଶ୍ଳେଷଣରୁ ଆସିଛି ଏବଂ ଏହି ପ୍ରକ୍ରିୟା ସମାପ୍ତ ହେଲେ ସ୍ୱୟଂଚାଳିତ ଭାବେ ଅଦ୍ୟତନ ହେବ।",
+  "Checked": "ଯାଞ୍ଚ ହୋଇଛି",
+  "Not checked yet": "ଏପର୍ଯ୍ୟନ୍ତ ଯାଞ୍ଚ ହୋଇନାହିଁ",
+  "Detailed view": "ବିସ୍ତୃତ ଦୃଶ୍ୟ",
+  "on": "ଚାଲୁ",
+  "off": "ବନ୍ଦ",
+  "Every Signal, Explained": "ପ୍ରତ୍ୟେକ ସଙ୍କେତର ବ୍ୟାଖ୍ୟା",
+  "For the cell you picked on the map": "ମାନଚିତ୍ରରେ ଆପଣ ବାଛିଥିବା ସେଲ୍ ପାଇଁ",
+  "Across the whole farm": "ସମ୍ପୂର୍ଣ୍ଣ ଜମି ପାଇଁ",
+  "Watching your land from above": "ଉପରୁ ଆପଣଙ୍କ ଜମିକୁ ଦେଖାଯାଉଛି",
+  "Reading the health of your crops": "ଆପଣଙ୍କ ଫସଲର ସ୍ୱାସ୍ଥ୍ୟ ପଢ଼ାଯାଉଛି",
+  "Testing your soil conditions": "ଆପଣଙ୍କ ମାଟିର ସ୍ଥିତି ଯାଞ୍ଚ ହେଉଛି",
+  "Checking moisture across your field": "ଆପଣଙ୍କ କ୍ଷେତ୍ରର ଆର୍ଦ୍ରତା ଯାଞ୍ଚ ହେଉଛି",
+  "Looking for signs of crop stress": "ଫସଲ ଚାପର ଲକ୍ଷଣ ଖୋଜାଯାଉଛି",
+  "Comparing sunlight, water and growth": "ସୂର୍ଯ୍ୟାଲୋକ, ଜଳ ଏବଂ ବୃଦ୍ଧି ତୁଳନା କରାଯାଉଛି",
+  "Learning what your land needs next": "ଆପଣଙ୍କ ଜମିର ପରବର୍ତ୍ତୀ ଆବଶ୍ୟକତା ବୁଝାଯାଉଛି",
+  "Turning field signals into useful advice": "କ୍ଷେତ୍ର ସଙ୍କେତକୁ ଉପଯୋଗୀ ପରାମର୍ଶରେ ପରିଣତ କରାଯାଉଛି",
+  "Pipeline could not be completed": "ପ୍ରକ୍ରିୟା ସମାପ୍ତ ହୋଇପାରିଲା ନାହିଁ",
+  "Your land insights are ready": "ଆପଣଙ୍କ ଜମି ସୂଚନା ପ୍ରସ୍ତୁତ",
+  "Task": "କାର୍ଯ୍ୟ",
+  "of": "ମଧ୍ୟରୁ",
+  "% complete": "% ସମାପ୍ତ",
+  "Crop-specific deterministic condition score calculated from engineered spatial features.": "ଇଞ୍ଜିନିୟର୍ କରାଯାଇଥିବା ସ୍ଥାନିକ ବୈଶିଷ୍ଟ୍ୟରୁ ଗଣନା କରାଯାଇଥିବା ଫସଲ-ନିର୍ଦ୍ଦିଷ୍ଟ ସ୍ଥିତି ସ୍କୋର।",
+  "Multi-source water-stress evidence from canopy moisture, rainfall, root-zone moisture, thermal, ET and SAR context.": "କ୍ୟାନୋପି ଆର୍ଦ୍ରତା, ବର୍ଷା, ମୂଳ ଅଞ୍ଚଳର ଆର୍ଦ୍ରତା, ତାପମାତ୍ରା, ET ଏବଂ SAR ତଥ୍ୟରୁ ମିଳିଥିବା ବହୁ-ସ୍ରୋତ ଜଳ ଚାପ ପ୍ରମାଣ।",
+  "Current canopy/root-zone moisture condition.": "ବର୍ତ୍ତମାନର କ୍ୟାନୋପି / ମୂଳ ଅଞ୍ଚଳ ଆର୍ଦ୍ରତାର ସ୍ଥିତି।",
+  "Crop-specific canopy/vegetative growth and trajectory condition.": "ଫସଲ-ନିର୍ଦ୍ଦିଷ୍ଟ କ୍ୟାନୋପି / ଉଦ୍ଭିଦ ବୃଦ୍ଧି ଏବଂ ବୃଦ୍ଧି ଦିଗର ସ୍ଥିତି।",
+  "Temporal, spatial and expected-trajectory anomaly score.": "ସମୟ, ସ୍ଥାନ ଏବଂ ଆଶା କରାଯାଇଥିବା ବୃଦ୍ଧି ଦିଗ ଆଧାରିତ ଅସାମାନ୍ୟତା ସ୍କୋର।",
+  "Thermal and atmospheric-demand stress evidence.": "ତାପୀୟ ଏବଂ ବାୟୁମଣ୍ଡଳୀୟ ଚାହିଦା ଜନିତ ଚାପର ପ୍ରମାଣ।",
+  "Excess-water and poor-drainage evidence.": "ଅତ୍ୟଧିକ ଜଳ ଏବଂ ଖରାପ ନିଷ୍କାସନର ପ୍ରମାଣ।",
+  "Modeled soil/terrain suitability context; not a laboratory soil test.": "ମଡେଲ୍ କରାଯାଇଥିବା ମାଟି / ଭୂମିର ଉପଯୋଗିତା ସୂଚନା; ଏହା ପରୀକ୍ଷାଗାର ମାଟି ପରୀକ୍ଷା ନୁହେଁ।",
+  "Possible nutrient-related stress evidence; not an N/P/K deficiency diagnosis.": "ପୋଷକତତ୍ତ୍ୱ ସମ୍ବନ୍ଧୀୟ ଚାପର ସମ୍ଭାବ୍ୟ ପ୍ରମାଣ; ଏହା N/P/K ଅଭାବର ନିଦାନ ନୁହେଁ।",
+  "Relative land-erosion susceptibility proxy.": "ଜମି କ୍ଷୟ ପ୍ରତି ଆପେକ୍ଷିକ ସମ୍ବେଦନଶୀଳତାର ସୂଚକ।",
+  "A combined crop-health score. Higher values mean the crop signals are more supportive overall.": "ଫସଲ ସ୍ୱାସ୍ଥ୍ୟର ଏକ ମିଶ୍ରିତ ସ୍କୋର। ଅଧିକ ମୂଲ୍ୟ ଫସଲ ପାଇଁ ଅଧିକ ସହାୟକ ସ୍ଥିତି ଦର୍ଶାଏ।",
+  "Evidence that the crop may be short of usable water, using canopy moisture, root-zone moisture, rainfall, heat, evapotranspiration, and radar signals.": "କ୍ୟାନୋପି ଆର୍ଦ୍ରତା, ମୂଳ ଅଞ୍ଚଳର ଆର୍ଦ୍ରତା, ବର୍ଷା, ତାପ, ବାଷ୍ପୋତ୍ସର୍ଜନ ଏବଂ ରାଡାର ସଙ୍କେତ ଆଧାରରେ ଫସଲକୁ ବ୍ୟବହାରଯୋଗ୍ୟ ଜଳ କମ୍ ମିଳୁଥିବାର ପ୍ରମାଣ।",
+  "The current moisture condition around the crop, combining canopy and root-zone moisture observations.": "କ୍ୟାନୋପି ଏବଂ ମୂଳ ଅଞ୍ଚଳର ଆର୍ଦ୍ରତା ନିରୀକ୍ଷଣକୁ ମିଶାଇ ଫସଲ ଚାରିପାଖର ବର୍ତ୍ତମାନ ଆର୍ଦ୍ରତା ସ୍ଥିତି।",
+  "How supportive the observed vegetation level and growth direction are for the selected crop.": "ଦେଖାଯାଇଥିବା ଉଦ୍ଭିଦ ସ୍ତର ଏବଂ ବୃଦ୍ଧିର ଦିଗ ବଛାଯାଇଥିବା ଫସଲ ପାଇଁ କେତେ ସହାୟକ ଅଟେ।",
+  "How unusual the current crop growth is compared with its recent history, nearby grid cells, and expected trajectory.": "ନିକଟ ଇତିହାସ, ନିକଟସ୍ଥ ଗ୍ରିଡ୍ ସେଲ୍ ଏବଂ ଆଶା କରାଯାଇଥିବା ବୃଦ୍ଧି ଦିଗ ସହିତ ତୁଳନା କଲେ ବର୍ତ୍ତମାନ ଫସଲ ବୃଦ୍ଧି କେତେ ଅସାମାନ୍ୟ ଅଟେ।",
+  "Evidence of heat load on the crop from mapped thermal observations and atmospheric demand.": "ମାନଚିତ୍ରଭୁକ୍ତ ତାପୀୟ ନିରୀକ୍ଷଣ ଏବଂ ବାୟୁମଣ୍ଡଳୀୟ ଚାହିଦାରୁ ଫସଲ ଉପରେ ତାପ ଚାପର ପ୍ରମାଣ।",
+  "Evidence of excess water or poor drainage from optical water, wet-soil, rainfall, terrain, historic water, and radar signals.": "ଅପ୍ଟିକାଲ୍ ଜଳ, ଓଦା ମାଟି, ବର୍ଷା, ଭୂମିର ଆକୃତି, ପୂର୍ବ ଜଳ ସ୍ଥିତି ଏବଂ ରାଡାର ସଙ୍କେତରୁ ଅତ୍ୟଧିକ ଜଳ କିମ୍ବା ଖରାପ ନିଷ୍କାସନର ପ୍ରମାଣ।",
+  "A modeled soil and terrain suitability signal using mapped soil properties and drainage context; it is not a laboratory test.": "ମାନଚିତ୍ରଭୁକ୍ତ ମାଟିର ଗୁଣ ଏବଂ ନିଷ୍କାସନ ସ୍ଥିତି ବ୍ୟବହାର କରି ତିଆରି ହୋଇଥିବା ମାଟି ଓ ଭୂମି ଉପଯୋଗିତା ସଙ୍କେତ; ଏହା ପରୀକ୍ଷାଗାର ପରୀକ୍ଷା ନୁହେଁ।",
+  "Evidence that crop growth and mapped soil properties may be consistent with nutrient stress; it is not an N, P, or K diagnosis.": "ଫସଲ ବୃଦ୍ଧି ଏବଂ ମାନଚିତ୍ରଭୁକ୍ତ ମାଟିର ଗୁଣ ପୋଷକ ଚାପ ସହିତ ସମ୍ପର୍କିତ ହୋଇପାରେ ବୋଲି ପ୍ରମାଣ; ଏହା N, P କିମ୍ବା K ଅଭାବର ନିଦାନ ନୁହେଁ।",
+  "Relative susceptibility to soil loss based mainly on terrain slope, land cover, soil context, and moisture conditions.": "ଭୂମିର ଢାଲ, ଜମି ଆବରଣ, ମାଟିର ସ୍ଥିତି ଏବଂ ଆର୍ଦ୍ରତା ଅବସ୍ଥା ଆଧାରରେ ମାଟି କ୍ଷୟ ପ୍ରତି ଆପେକ୍ଷିକ ସମ୍ବେଦନଶୀଳତା।",
+  "Very healthy": "ଅତ୍ୟନ୍ତ ସୁସ୍ଥ",
+  "Mostly healthy": "ଅଧିକାଂଶ ସୁସ୍ଥ",
+  "Needs attention": "ଧ୍ୟାନ ଆବଶ୍ୟକ",
+  "Poor": "ଖରାପ",
+  "Critical": "ଗୁରୁତର",
+  "Normal": "ସାଧାରଣ",
+  "Watch": "ନଜର ରଖନ୍ତୁ",
+  "High risk": "ଅଧିକ ଆଶଙ୍କା",
+  "Critical risk": "ଗୁରୁତର ଆଶଙ୍କା",
+  "This signal is in a healthy range for the crop.": "ଏହି ସଙ୍କେତ ଫସଲ ପାଇଁ ସୁସ୍ଥ ସୀମାରେ ଅଛି।",
+  "The crop is showing a healthy overall signal.": "ଫସଲ ସାମଗ୍ରିକ ଭାବରେ ସୁସ୍ଥ ସଙ୍କେତ ଦେଉଛି।",
+  "This signal is fair, with some room for improvement.": "ଏହି ସଙ୍କେତ ମଧ୍ୟମ ଅଟେ, ଉନ୍ନତି ପାଇଁ କିଛି ସୁଯୋଗ ଅଛି।",
+  "Most conditions are supportive, with a few things worth watching.": "ଅଧିକାଂଶ ସ୍ଥିତି ସହାୟକ ଅଟେ, କିନ୍ତୁ କିଛି ବିଷୟ ଉପରେ ନଜର ରଖିବା ଦରକାର।",
+  "At least one crop signal needs attention.": "ଅତିକମରେ ଗୋଟିଏ ଫସଲ ସଙ୍କେତରେ ଧ୍ୟାନ ଆବଶ୍ୟକ।",
+  "This signal is weaker than the preferred crop range.": "ଏହି ସଙ୍କେତ ପସନ୍ଦକରା ଫସଲ ସୀମାଠାରୁ ଦୁର୍ବଳ ଅଟେ।",
+  "This signal is substantially below the preferred crop range.": "ଏହି ସଙ୍କେତ ପସନ୍ଦକରା ଫସଲ ସୀମାଠାରୁ ବହୁତ କମ୍ ଅଟେ।",
+  "The crop is showing a poor condition signal.": "ଫସଲ ଖରାପ ସ୍ଥିତିର ସଙ୍କେତ ଦେଉଛି।",
+  "This signal is in a critical range and needs prompt field checking.": "ଏହି ସଙ୍କେତ ଗୁରୁତର ସୀମାରେ ଅଛି ଏବଂ ଶୀଘ୍ର କ୍ଷେତ୍ର ଯାଞ୍ଚ ଆବଶ୍ୟକ।",
+  "A critical crop condition signal needs prompt field checking.": "ଗୁରୁତର ଫସଲ ସ୍ଥିତି ସଙ୍କେତ ପାଇଁ ଶୀଘ୍ର କ୍ଷେତ୍ର ଯାଞ୍ଚ ଆବଶ୍ୟକ।",
+  "This risk signal is currently low.": "ଏହି ଆଶଙ୍କା ସଙ୍କେତ ବର୍ତ୍ତମାନ କମ୍ ଅଛି।",
+  "No major risk signal is visible from this measure.": "ଏହି ମାପରୁ କୌଣସି ବଡ଼ ଆଶଙ୍କା ସଙ୍କେତ ଦେଖାଯାଉନାହିଁ।",
+  "This risk signal is beginning to rise.": "ଏହି ଆଶଙ୍କା ସଙ୍କେତ ବଢ଼ିବା ଆରମ୍ଭ କରୁଛି।",
+  "One or more risk signals should be watched.": "ଗୋଟିଏ କିମ୍ବା ଅଧିକ ଆଶଙ୍କା ସଙ୍କେତ ଉପରେ ନଜର ରଖିବା ଦରକାର।",
+  "This risk signal is high enough to check the field soon.": "ଏହି ଆଶଙ୍କା ସଙ୍କେତ ଅଧିକ ଅଛି, ତେଣୁ ଶୀଘ୍ର କ୍ଷେତ୍ର ଯାଞ୍ଚ କରନ୍ତୁ।",
+  "A risk signal is high enough to check the field soon.": "ଏକ ଆଶଙ୍କା ସଙ୍କେତ ଅଧିକ ଅଛି, ତେଣୁ ଶୀଘ୍ର କ୍ଷେତ୍ର ଯାଞ୍ଚ କରନ୍ତୁ।",
+  "This risk signal is high and may affect the crop.": "ଏହି ଆଶଙ୍କା ସଙ୍କେତ ଅଧିକ ଅଛି ଏବଂ ଫସଲକୁ ପ୍ରଭାବିତ କରିପାରେ।",
+  "A high risk signal may affect the crop.": "ଏକ ଅଧିକ ଆଶଙ୍କା ସଙ୍କେତ ଫସଲକୁ ପ୍ରଭାବିତ କରିପାରେ।",
+  "This risk signal is critical and needs prompt field checking.": "ଏହି ଆଶଙ୍କା ସଙ୍କେତ ଗୁରୁତର ଅଟେ ଏବଂ ଶୀଘ୍ର କ୍ଷେତ୍ର ଯାଞ୍ଚ ଆବଶ୍ୟକ।",
+  "A critical risk signal needs prompt field checking.": "ଗୁରୁତର ଆଶଙ୍କା ସଙ୍କେତ ପାଇଁ ଶୀଘ୍ର କ୍ଷେତ୍ର ଯାଞ୍ଚ ଆବଶ୍ୟକ।",
+  "The calculated crop signals look stable overall right now.": "ବର୍ତ୍ତମାନ ଗଣନା କରାଯାଇଥିବା ଫସଲ ସଙ୍କେତଗୁଡ଼ିକ ସାମଗ୍ରିକ ଭାବରେ ସ୍ଥିର ଦେଖାଯାଉଛି।",
+  "A few calculated crop signals need a closer look. ": "କିଛି ଗଣନା କରାଯାଇଥିବା ଫସଲ ସଙ୍କେତକୁ ଅଧିକ ଧ୍ୟାନରେ ଦେଖିବା ଆବଶ୍ୟକ। ",
+  "Field interpretation": "କ୍ଷେତ୍ର ବ୍ୟାଖ୍ୟା",
+  "Kala Jeera (Black Rice)": "କଳା ଜିରା ଧାନ (କଳା ଚାଉଳ)",
 });
 
 export function translateLiteral(value, locale) {
-  if (locale !== "or" || typeof value !== "string") return value;
-  if (LITERAL_TRANSLATIONS[value]) return LITERAL_TRANSLATIONS[value];
+  if (typeof value !== "string") return value;
+  const sanitizeGridTerm = (text) => String(text).replace(/\bH3\b/gi, locale === "or" ? "ଗ୍ରିଡ୍" : "grid");
+  if (locale !== "or") return sanitizeGridTerm(value);
+  if (LITERAL_TRANSLATIONS[value]) return sanitizeGridTerm(LITERAL_TRANSLATIONS[value]);
 
   // Reuse the established catalogue for literals that were already registered
   // there but were not yet converted from JSX to t(...).
@@ -325,10 +413,10 @@ export function translateLiteral(value, locale) {
   while (stack.length) {
     const item = stack.pop();
     if (!item || typeof item !== "object") continue;
-    if (item.en === value && item.or) return item.or;
+    if (item.en === value && item.or) return sanitizeGridTerm(item.or);
     for (const child of Object.values(item)) {
       if (child && typeof child === "object") stack.push(child);
     }
   }
-  return value;
+  return sanitizeGridTerm(value);
 }

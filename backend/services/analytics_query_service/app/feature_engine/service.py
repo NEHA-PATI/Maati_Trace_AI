@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from uuid import UUID
 
@@ -171,12 +172,23 @@ def materialize_calculations(
         h3_rows = calculate_h3_predictions(feature_rows=features, formulas=formulas, profile=profile)
         h3_written = repository.upsert_prediction_rows(h3_rows)
 
-        repository.update_pipeline_job(job_id, stage="aggregate_farm")
-        farm_rows = aggregate_farm_predictions(h3_rows=h3_rows, formulas=formulas)
+        # Both operations depend only on the completed H3 predictions. Run the
+        # CPU-side farm aggregation and the independent crosswalk read
+        # concurrently; the projection still waits for both results.
+        repository.update_pipeline_job(job_id, stage="aggregate_and_prepare_grid")
+        with ThreadPoolExecutor(max_workers=2, thread_name_prefix="intelligence-post-h3") as executor:
+            farm_rows_future = executor.submit(
+                aggregate_farm_predictions,
+                h3_rows=h3_rows,
+                formulas=formulas,
+            )
+            crosswalk_future = executor.submit(repository.get_grid_crosswalk, farm_id)
+            farm_rows = farm_rows_future.result()
+            crosswalk = crosswalk_future.result()
+
         farm_written = repository.upsert_prediction_rows(farm_rows)
 
         repository.update_pipeline_job(job_id, stage="project_display_grid")
-        crosswalk = repository.get_grid_crosswalk(farm_id)
         grid_rows = project_h3_predictions_to_grid(h3_rows=h3_rows, crosswalk=crosswalk, formulas=formulas)
         grid_written = repository.upsert_grid_prediction_rows(grid_rows)
 

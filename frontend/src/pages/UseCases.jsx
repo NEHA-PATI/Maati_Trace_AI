@@ -13,7 +13,7 @@ const USE_CASES = [
     icon: Droplets,
     title: "Water Stress Detection",
     subtitle: "Moisture deficit before visible wilting",
-    description: "Normalized Difference Moisture Index (NDMI) computed per H3 cell identifies sub-field moisture variation. When readings drop below threshold for consecutive scenes, stress alerts fire to the farmer and FPO manager. No guesswork — the satellite measures what the soil cannot hide.",
+    description: "Normalized Difference Moisture Index (NDMI) computed per grid cell identifies sub-field moisture variation. When readings drop below threshold for consecutive scenes, stress alerts fire to the farmer and FPO manager. No guesswork — the satellite measures what the soil cannot hide.",
     metrics: ["NDMI threshold < 0.2", "3-scene consecutive drop", "Per-cell resolution"],
     color: "text-blue-600",
     bg: "bg-blue-500/10",
@@ -22,7 +22,7 @@ const USE_CASES = [
     icon: Leaf,
     title: "Crop Health Monitoring",
     subtitle: "Vegetation signal across growth cycles",
-    description: "NDVI trajectories tracked from sowing to harvest. Each H3 cell carries its own temporal profile. Anomalous cells — those deviating from the farm's average curve — are flagged. The system doesn't guess the cause; it shows where the problem is.",
+    description: "NDVI trajectories tracked from sowing to harvest. Each grid cell carries its own temporal profile. Anomalous cells — those deviating from the farm's average curve — are flagged. The system doesn't guess the cause; it shows where the problem is.",
     metrics: ["NDVI temporal profile", "Per-cell deviation scoring", "Growth stage alignment"],
     color: "text-primary",
     bg: "bg-primary/10",
@@ -49,7 +49,7 @@ const USE_CASES = [
     icon: CloudRain,
     title: "Flood & Waterlogging Risk",
     subtitle: "Excess moisture before damage sets in",
-    description: "During monsoon, moisture indices spike before visible waterlogging. The system detects abnormal moisture accumulation in low-lying H3 cells and alerts before crop damage becomes irreversible. Particularly relevant for Odisha's flood-prone deltas.",
+    description: "During monsoon, moisture indices spike before visible waterlogging. The system detects abnormal moisture accumulation in low-lying grid cells and alerts before crop damage becomes irreversible. Particularly relevant for Odisha's flood-prone deltas.",
     metrics: ["Monsoon moisture spikes", "Topographic risk overlay", "48-hour early warning"],
     color: "text-cyan-600",
     bg: "bg-cyan-500/10",
@@ -116,12 +116,12 @@ export default function UseCases() {
           <div className="relative mx-auto max-w-4xl">
             <span className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-white px-3 py-1 text-[9px] font-display font-semibold uppercase tracking-[0.2em] text-primary shadow-sm"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Field applications</span>
             <h1 className="mt-3 text-2xl font-display font-bold leading-tight tracking-tight text-foreground md:text-4xl lg:text-5xl">From satellite signal to field action</h1>
-            <p className="mx-auto mt-2 max-w-2xl text-xs leading-5 text-muted-foreground md:text-sm">MaatiTrace turns registered boundaries, H3 grid cells, satellite scenes, and computed indices into decisions farmers and FPOs can act on.</p>
+            <p className="mx-auto mt-2 max-w-2xl text-xs leading-5 text-muted-foreground md:text-sm">MaatiTrace turns registered boundaries, grid cells, satellite scenes, and computed indices into decisions farmers and FPOs can act on.</p>
           </div>
         </div>
 
         <div className="my-8 grid grid-cols-2 divide-x divide-border overflow-hidden rounded-xl border border-border bg-card md:grid-cols-4">
-          {[["08", "active use cases"], ["H3", "cell-level view"], ["NDVI", "crop health signal"], ["48h", "early warning"]].map(([value, label]) => (<div key={label} className="px-4 py-5 text-center md:px-6"><p className="text-xl font-display font-bold text-primary md:text-2xl">{value}</p><p className="mt-1 text-[9px] font-display uppercase tracking-wider text-muted-foreground md:text-[10px]">{label}</p></div>))}
+          {[["08", "active use cases"], ["Grid", "cell-level view"], ["NDVI", "crop health signal"], ["48h", "early warning"]].map(([value, label]) => (<div key={label} className="px-4 py-5 text-center md:px-6"><p className="text-xl font-display font-bold text-primary md:text-2xl">{value}</p><p className="mt-1 text-[9px] font-display uppercase tracking-wider text-muted-foreground md:text-[10px]">{label}</p></div>))}
         </div>
 
         <div className="mb-5 flex items-end justify-between gap-4"><div><p className="text-xs font-display font-semibold uppercase tracking-[0.18em] text-primary">The intelligence layer</p><h2 className="mt-1 text-xl font-display font-bold text-foreground md:text-2xl">Built for decisions in the field</h2></div><span className="hidden rounded-full bg-muted px-3 py-1 text-[10px] font-display uppercase tracking-wider text-muted-foreground sm:inline-flex">Data-backed monitoring</span></div>

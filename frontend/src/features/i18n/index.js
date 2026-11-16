@@ -4,6 +4,7 @@ import { LOCALES, normalizeLocale } from "@/features/language/language";
 
 export { UI_STRINGS, translate, useLocaleText } from "./catalogue";
 export { translateLiteral } from "./literalTranslations";
+export { displayCrop, displayLocation, displayLocationOption } from "./displayTranslations";
 
 export function useTranslation() {
   const { locale } = useLanguage();

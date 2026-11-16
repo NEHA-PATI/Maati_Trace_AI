@@ -177,6 +177,16 @@ def get_farm(farm_id: UUID | str) -> dict[str, Any] | None:
         raise FarmRegistryRepositoryError(f"Failed to read farm: {exc}") from exc
 
 
+def get_farm_any_status(farm_id: UUID | str) -> dict[str, Any] | None:
+    query = text(f"SELECT {FARM_SELECT} FROM farms WHERE farm_id = :farm_id LIMIT 1;")
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(query, {"farm_id": str(farm_id)}).mappings().first()
+            return dict(row) if row else None
+    except SQLAlchemyError as exc:
+        raise FarmRegistryRepositoryError(f"Failed to read farm: {exc}") from exc
+
+
 def get_complete_farm(farm_id: UUID | str) -> dict[str, Any] | None:
     query = text(
         f"""
@@ -205,8 +215,9 @@ def list_farms(
     block_name: str | None = None,
     limit: int = 100,
     offset: int = 0,
+    include_inactive: bool = False,
 ) -> list[dict[str, Any]]:
-    where = ["is_active = TRUE"]
+    where = [] if include_inactive else ["is_active = TRUE"]
     params: dict[str, Any] = {
         "limit": limit,
         "offset": offset,
@@ -242,11 +253,25 @@ def list_farms(
 
 
 def list_farms_by_farmer(farmer_id: UUID | str) -> list[dict[str, Any]]:
-    return list_farms(farmer_id=farmer_id)
+    return list_farms(farmer_id=farmer_id, include_inactive=True)
 
 
 def list_farms_by_fpo(fpo_id: UUID | str) -> list[dict[str, Any]]:
     return list_farms(fpo_id=fpo_id)
+
+
+def set_farm_active(farm_id: UUID | str, is_active: bool) -> dict[str, Any] | None:
+    query = text(f"""
+        UPDATE farms SET is_active = :is_active, updated_at = now()
+        WHERE farm_id = :farm_id
+        RETURNING {FARM_SELECT};
+    """)
+    try:
+        with engine.begin() as conn:
+            row = conn.execute(query, {"farm_id": str(farm_id), "is_active": is_active}).mappings().first()
+            return dict(row) if row else None
+    except SQLAlchemyError as exc:
+        raise FarmRegistryRepositoryError(f"Failed to update farm status: {exc}") from exc
 
 
 def get_farmer_summary(farmer_id: UUID | str) -> dict[str, Any]:

@@ -15,9 +15,9 @@ import {
   getFarmerFarms,
   getFarmerSummary,
   getMyFarmerProfile,
-  hasCachedFarmerProfile,
 } from "@/lib/api/farmer";
 import { getStoredUser } from "@/features/auth/session";
+import { deleteFarm, restoreFarm } from "@/lib/api/farm";
 import { useTranslation } from "@/features/i18n";
 
 const DEFAULT_FARMER = {
@@ -209,21 +209,45 @@ export default function FarmerProfile() {
   const [farmer, setFarmer] = useState(DEFAULT_FARMER);
   const [farms, setFarms] = useState([]);
   const [summary, setSummary] = useState(null);
-  const [loading, setLoading] = useState(() => !isSelfRoute || !hasCachedFarmerProfile());
+  // A self-dashboard can show its shell immediately after login. Profile,
+  // summary, and farm data hydrate into it without blocking the first paint.
+  const [loading, setLoading] = useState(() => !isSelfRoute);
+  const [dashboardDataLoading, setDashboardDataLoading] = useState(true);
   const [error, setError] = useState("");
   const [showPhotoModal, setShowPhotoModal] = useState(false);
+  const [farmAction, setFarmAction] = useState(null);
+  const [farmNameConfirmation, setFarmNameConfirmation] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+  const activeFarms = useMemo(() => farms.filter((farm) => !farm.isDeleted), [farms]);
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadProfile() {
-      setLoading(true);
+      if (!isSelfRoute) setLoading(true);
+      setDashboardDataLoading(true);
       setError("");
 
       try {
         const farmerPayload = isSelfRoute
           ? await getMyFarmerProfile()
           : await getFarmer(farmerId);
+
+        if (!cancelled) {
+          setFarmer((prev) => ({
+            ...prev,
+            id: farmerPayload.farmer_id,
+            name: farmerPayload.full_name || prev.name,
+            village: farmerPayload.village_name || prev.village,
+            block: farmerPayload.block_name || prev.block,
+            district: farmerPayload.district_name || prev.district,
+            state: farmerPayload.state_name || prev.state,
+            phone: farmerPayload.phone_number || user?.phone_number || prev.phone,
+            email: user?.email || prev.email,
+            fpoId: farmerPayload.fpo_id || null,
+          }));
+          setLoading(false);
+        }
 
         const [summaryPayload, farmsPayload] = await Promise.all([
           getFarmerSummary(farmerPayload.farmer_id).catch(() => null),
@@ -276,12 +300,15 @@ export default function FarmerProfile() {
               center,
               polygon: polygon.map(([lng, lat]) => [lat, lng]),
               farmName: farmItem.farm_name || "Registered farm",
+              isDeleted: !farmItem.is_active,
             };
           }),
         );
+        setDashboardDataLoading(false);
       } catch (err) {
         if (cancelled) return;
         setError(typeof err?.message === "string" ? err.message : "Unable to load farmer profile.");
+        setDashboardDataLoading(false);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -345,6 +372,16 @@ export default function FarmerProfile() {
   // render, including the initial loading render.
   if (loading) {
     return <FarmerDashboardSkeleton />;
+  }
+
+  async function confirmFarmAction() {
+    if (!farmAction || (farmAction.type === "delete" && farmNameConfirmation.trim() !== farmAction.farm.farmName)) return;
+    setActionBusy(true);
+    try {
+      const updated = farmAction.type === "delete" ? await deleteFarm(farmAction.farm.id) : await restoreFarm(farmAction.farm.id);
+      setFarms((items) => items.map((item) => item.id === farmAction.farm.id ? { ...item, isDeleted: !updated.is_active } : item));
+      setFarmAction(null); setFarmNameConfirmation("");
+    } finally { setActionBusy(false); }
   }
 
   return (
@@ -462,10 +499,10 @@ export default function FarmerProfile() {
       <StatStrip
         desktopColumnsClass="lg:grid-cols-4"
         items={[
-          { label: t("yourFarms"), value: farms.length, icon: MapPin },
-          { label: t("totalLand"), value: totalArea.toFixed(1), unit: "ac", icon: Hexagon },
-          { label: t("plantHealth"), value: healthLabel, icon: Leaf },
-          { label: t("lastCheck"), value: lastCheck, icon: Calendar },
+          { label: t("yourFarms"), value: dashboardDataLoading ? "—" : activeFarms.length, icon: MapPin },
+          { label: t("totalLand"), value: dashboardDataLoading ? "—" : totalArea.toFixed(1), unit: dashboardDataLoading ? "" : "ac", icon: Hexagon },
+          { label: t("plantHealth"), value: dashboardDataLoading ? "Loading…" : healthLabel, icon: Leaf },
+          { label: t("lastCheck"), value: dashboardDataLoading ? "Loading…" : lastCheck, icon: Calendar },
         ]}
       />
 
@@ -498,36 +535,42 @@ export default function FarmerProfile() {
           </span>
         </div>
         <div className="p-3">
-          <FarmPointerMap
-            farms={farms.map((farmItem) => ({
-              farm_id: farmItem.id,
-              farm_name: farmItem.farmName || farmItem.surveyNumber || t("registeredFarm"),
-              farmer_id: farmer.id,
-              fpo_id: farmer.fpoId,
-              village_name: farmItem.village,
-              district_name: farmItem.district,
-              block_name: farmItem.block,
-              area_acres: farmItem.area,
-              bbox: farmItem.bbox,
-              polygon_geojson: farmItem.polygon?.length
-                ? {
-                    type: "Polygon",
-                    coordinates: [
-                      [...farmItem.polygon.map(([lat, lon]) => [lon, lat]), [farmItem.polygon[0][1], farmItem.polygon[0][0]]],
-                    ],
-                  }
-                : null,
-              h3_cell_count: farmItem.h3Count,
-              latest_ndvi: farmItem.ndvi,
-              latest_ndmi: farmItem.moisture,
-              health_status: farmItem.status === "verified" ? "stable" : "unknown",
-            }))}
-            onFarmClick={(farmItem) => window.location.assign(`/land/${farmItem.farm_id}`)}
-            showBoundaries
-            height={420}
-            userRole={user?.role}
-            emptyMessage={t("noLinkedFarms")}
-          />
+          {dashboardDataLoading ? (
+            <div className="relative h-[420px] overflow-hidden rounded-2xl bg-slate-100">
+              <SkeletonBlock className="absolute left-5 top-5 h-8 w-28 rounded-lg" />
+              <SkeletonBlock className="absolute right-5 top-5 h-8 w-24 rounded-lg" />
+              <SkeletonBlock className="absolute left-[18%] top-[28%] h-5 w-5 rounded-full" />
+              <SkeletonBlock className="absolute left-[55%] top-[42%] h-6 w-6 rounded-full" />
+              <SkeletonBlock className="absolute right-[18%] bottom-[24%] h-5 w-5 rounded-full" />
+              <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(45deg,transparent_48%,#cbd5e1_49%,#cbd5e1_51%,transparent_52%),linear-gradient(-45deg,transparent_48%,#cbd5e1_49%,#cbd5e1_51%,transparent_52%)] [background-size:42px_42px]" />
+            </div>
+          ) : (
+            <FarmPointerMap
+              farms={activeFarms.map((farmItem) => ({
+                farm_id: farmItem.id,
+                farm_name: farmItem.farmName || farmItem.surveyNumber || t("registeredFarm"),
+                farmer_id: farmer.id,
+                fpo_id: farmer.fpoId,
+                village_name: farmItem.village,
+                district_name: farmItem.district,
+                block_name: farmItem.block,
+                area_acres: farmItem.area,
+                bbox: farmItem.bbox,
+                polygon_geojson: farmItem.polygon?.length
+                  ? { type: "Polygon", coordinates: [[...farmItem.polygon.map(([lat, lon]) => [lon, lat]), [farmItem.polygon[0][1], farmItem.polygon[0][0]]]] }
+                  : null,
+                h3_cell_count: farmItem.h3Count,
+                latest_ndvi: farmItem.ndvi,
+                latest_ndmi: farmItem.moisture,
+                health_status: farmItem.status === "verified" ? "stable" : "unknown",
+              }))}
+              onFarmClick={(farmItem) => window.location.assign(`/land/${farmItem.farm_id}`)}
+              showBoundaries
+              height={420}
+              userRole={user?.role}
+              emptyMessage={t("noLinkedFarms")}
+            />
+          )}
         </div>
       </div>
 
@@ -549,22 +592,28 @@ export default function FarmerProfile() {
       </div>
 
       <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-        {farms.map((farmItem, index) => (
-          <motion.div
-            key={farmItem.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.08 }}
-          >
-            <FarmCard farm={farmItem} />
-          </motion.div>
-        ))}
+        {dashboardDataLoading
+          ? ["a", "b", "c"].map((key) => (
+              <div key={key} className="rounded-[var(--mt-radius-md)] bg-white p-4 shadow-sm ring-1 ring-slate-200">
+                <div className="flex items-center justify-between"><SkeletonBlock className="h-5 w-32" /><SkeletonBlock className="h-7 w-7 rounded-full" /></div>
+                <SkeletonBlock className="mt-4 h-3 w-4/5" /><SkeletonBlock className="mt-2 h-3 w-3/5" />
+                <div className="mt-6 grid grid-cols-2 gap-3"><SkeletonBlock className="h-10" /><SkeletonBlock className="h-10" /></div>
+                <SkeletonBlock className="mt-4 h-3 w-full" />
+              </div>
+            ))
+          : farms.filter((farm) => !farm.isDeleted).map((farmItem, index) => (
+              <motion.div key={farmItem.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.08 }}>
+                <FarmCard farm={farmItem} onDelete={(farm) => setFarmAction({ type: "delete", farm })} onRestore={(farm) => setFarmAction({ type: "restore", farm })} />
+              </motion.div>
+            ))}
       </div>
-      {!loading && !error && farms.length === 0 && (
+      {farms.some((farm) => farm.isDeleted) && <section className="space-y-3 pt-4"><h2 className="text-[17px] font-extrabold text-slate-500">Deleted farms</h2><div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">{farms.filter((farm) => farm.isDeleted).map((farm) => <FarmCard key={farm.id} farm={farm} onRestore={(item) => setFarmAction({ type: "restore", farm: item })} />)}</div></section>}
+      {!loading && !dashboardDataLoading && !error && farms.length === 0 && (
         <div className="rounded-[var(--mt-radius-md)] border border-dashed border-[var(--mt-line)] bg-white p-6 text-sm font-semibold text-[var(--mt-ink-soft)]">
           {t("noFarmsYet")}
         </div>
       )}
+      {farmAction && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><h3 className="text-lg font-extrabold text-slate-900">{farmAction.type === "delete" ? "Delete farm?" : "Restore farm?"}</h3><p className="mt-2 text-sm text-slate-600">Are you sure you want to {farmAction.type} <strong>{farmAction.farm.farmName}</strong>? Your farm data will not be deleted.</p>{farmAction.type === "delete" && <input autoFocus value={farmNameConfirmation} onChange={(e) => setFarmNameConfirmation(e.target.value)} placeholder={`Type ${farmAction.farm.farmName} to confirm`} className="mt-4 w-full rounded-xl border p-3 text-sm" />}<div className="mt-5 flex justify-end gap-2"><button onClick={() => setFarmAction(null)} className="rounded-xl border px-4 py-2 text-sm">No</button><button disabled={actionBusy || (farmAction.type === "delete" && farmNameConfirmation.trim() !== farmAction.farm.farmName)} onClick={confirmFarmAction} className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{farmAction.type === "delete" ? "Delete" : "Restore"}</button></div></div></div>}
 
       <div className="rounded-[var(--mt-radius-md)] border border-[var(--mt-line)] bg-white p-5">
         <span className="mb-4 block text-[13px] font-extrabold text-[var(--mt-ink)]">{t("averageFarmHealth")}</span>

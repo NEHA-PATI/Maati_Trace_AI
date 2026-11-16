@@ -45,7 +45,7 @@ function boundsFromRing(ring) {
   ];
 }
 
-function colorFor(value, parameter) {
+function colorFor(value, parameter, localize) {
   const num = Number(value);
   if (value === null || value === undefined || Number.isNaN(num)) return "rgba(148,163,184,0.35)";
 
@@ -53,7 +53,7 @@ function colorFor(value, parameter) {
     return interpretCalculatedMetric(parameter, value).color;
   }
   if (LAND_METRIC_KEYS.includes(parameter)) {
-    return interpretLandMetric(parameter, value).color;
+    return interpretLandMetric(parameter, value, localize).color;
   }
 
   const normalized = Math.max(0, Math.min(1, parameter === "temperature" || parameter === "cloud" ? num / 100 : (num + 0.2) / 1.2));
@@ -90,6 +90,7 @@ export default function LandGridMap({
   showH3Layer = false,
   onGridCellHover,
   locked = false,
+  localize = (value) => value,
   maxZoom = 19,
 }) {
   const [ready, setReady] = useState(false);
@@ -170,7 +171,7 @@ export default function LandGridMap({
                 pathOptions={{
                   color: selected ? "#ffffff" : "rgba(15,23,42,0.8)",
                   weight: selected ? 3 : 1,
-                  fillColor: colorFor(value, selectedParameter),
+                  fillColor: colorFor(value, selectedParameter, localize),
                   fillOpacity: 0.7,
                   dashArray: selected ? undefined : "2 4",
                 }}

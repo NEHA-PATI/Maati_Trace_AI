@@ -76,7 +76,7 @@ export const UI_STRINGS = {
   farmId: { en: "Farm ID", or: "ଜମି ପରିଚୟପତ୍ର" },
   surveyNumber: { en: "Survey Number", or: "ସର୍ଭେ ନମ୍ବର" },
   pending: { en: "Pending", or: "ବାକି ଅଛି" },
-  h3Cells: { en: "H3 Cells", or: "H3 ସେଲ୍" },
+  h3Cells: { en: "Map cells", or: "ମାନଚିତ୍ର ସେଲ୍" },
   generated: { en: "generated", or: "ତିଆରି ହୋଇଛି" },
   viewIntelligence: { en: "View Intelligence", or: "ସୂଚନା ଦେଖନ୍ତୁ" },
   registerAnother: { en: "Register Another", or: "ଆଉ ଏକ ପଞ୍ଜୀକରଣ କରନ୍ତୁ" },

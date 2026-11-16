@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { MapPin, Grid2x2, Leaf, Droplets, Wheat, Check, Clock, ChevronRight } from "lucide-react";
+import { MapPin, Grid2x2, Leaf, Droplets, Wheat, Check, Clock, ChevronRight, Trash2, RotateCcw } from "lucide-react";
 import FarmGridSnapshot from "@/components/ui-custom/FarmGridSnapshot";
 import { useTranslation } from "@/features/i18n";
 
@@ -18,7 +18,7 @@ function moistureLabel(value, t) {
   return t("low");
 }
 
-export default function FarmCard({ farm }) {
+export default function FarmCard({ farm, onDelete, onRestore }) {
   const { t } = useTranslation();
   const {
     id = "MF-0042",
@@ -38,9 +38,10 @@ export default function FarmCard({ farm }) {
   const verified = status === "verified";
   const cropLabel = !crop || crop === "Crop data pending" ? t("addNow") : crop;
   const location = [village, block, district].filter(Boolean).join(", ");
+  const deleted = farm?.isDeleted;
 
   return (
-    <Link to={`/land/${id}`} className="mt-surface block">
+    <Link to={deleted ? "#" : `/land/${id}`} onClick={(e) => deleted && e.preventDefault()} className={`mt-surface block ${deleted ? "opacity-55 grayscale" : ""}`}>
       <div className="overflow-hidden rounded-[var(--mt-radius-md)] border border-[var(--mt-line)] bg-white transition-shadow hover:shadow-md">
         <div
           className={`flex items-center justify-between px-3.5 py-2.5 ${
@@ -109,10 +110,7 @@ export default function FarmCard({ farm }) {
             </div>
           </div>
 
-          <span className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[var(--mt-leaf)]/25 text-[13.5px] font-bold text-[var(--mt-leaf-deep)]">
-            {t("viewFarm")}
-            <ChevronRight className="h-4 w-4" strokeWidth={2.5} />
-          </span>
+          {deleted ? <button type="button" onClick={(e) => { e.preventDefault(); onRestore?.(farm); }} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-full border border-slate-300 text-[13.5px] font-bold text-slate-600"><RotateCcw className="h-4 w-4" />Restore farm</button> : <div className="mt-3 flex gap-2"><span className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[var(--mt-leaf)]/25 text-[13.5px] font-bold text-[var(--mt-leaf-deep)]">{t("viewFarm")}<ChevronRight className="h-4 w-4" /></span><button type="button" aria-label="Delete farm" onClick={(e) => { e.preventDefault(); onDelete?.(farm); }} className="flex h-11 w-11 items-center justify-center rounded-full border border-red-200 text-red-500"><Trash2 className="h-4 w-4" /></button></div>}
         </div>
       </div>
     </Link>

@@ -1,3 +1,5 @@
+import { ODIA_BLOCKS } from "./blockTranslations";
+
 // Display-only labels. Form values and API payloads continue to use the
 // canonical English/code values returned by the location service.
 const DISTRICTS = {
@@ -13,7 +15,9 @@ const DISTRICTS = {
   Sonepur: "ସୁବର୍ଣ୍ଣପୁର",
 };
 
+const LOCATION_DISPLAY_NAMES = { ...DISTRICTS, ...ODIA_BLOCKS };
+
 export function locationDisplayName(value, locale) {
   if (!value || locale !== "or-IN") return value;
-  return DISTRICTS[value] || value;
+  return LOCATION_DISPLAY_NAMES[value] || value;
 }

@@ -1,7 +1,7 @@
 import { CALCULATED_FIELD_CONTENT, CALCULATED_METRIC_CONTENT } from "./calculatedMetricContent";
 
 export const CALCULATED_METRICS = Object.freeze([
-  { key: "crop_condition", scoreKey: "crop_condition_score", name: "Crop Condition", direction: "condition", description: "Crop-specific deterministic condition score calculated from engineered H3 features." },
+  { key: "crop_condition", scoreKey: "crop_condition_score", name: "Crop Condition", direction: "condition", description: "Crop-specific deterministic condition score calculated from engineered spatial features." },
   { key: "water_stress", scoreKey: "water_stress_score", name: "Water Stress Risk", direction: "risk", description: "Multi-source water-stress evidence from canopy moisture, rainfall, root-zone moisture, thermal, ET and SAR context." },
   { key: "moisture_condition", scoreKey: "moisture_condition_score", name: "Crop Moisture", direction: "condition", description: "Current canopy/root-zone moisture condition." },
   { key: "growth_condition", scoreKey: "growth_condition_score", name: "Growth Condition", direction: "condition", description: "Crop-specific canopy/vegetative growth and trajectory condition." },

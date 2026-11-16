@@ -2,9 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { UserRound } from "lucide-react";
 import { getFpoFarmer, getFpoFarmerFarms } from "../api/fpoFarmerApi";
+import { useTranslation, displayCrop, displayLocation } from "@/features/i18n";
 
 export default function FpoFarmerDetailPage() {
   const { farmerId } = useParams();
+  const { locale } = useTranslation();
   const farmer = useQuery({
     queryKey: ["fpo-farmer", farmerId],
     queryFn: () => getFpoFarmer(farmerId),
@@ -77,13 +79,13 @@ export default function FpoFarmerDetailPage() {
               ["Gender", value("gender")],
               ["Aadhaar last 4 digits", value("aadhaar_last4")],
               ["KYC status", value("kyc_status")],
-              ["State", value("state_name")],
-              ["District", value("district_name")],
-              ["Block", value("block_name")],
+              ["State", displayLocation(value("state_name"), locale)],
+              ["District", displayLocation(value("district_name"), locale)],
+              ["Block", displayLocation(value("block_name"), locale)],
               ["Village", value("village_name")],
               ["Total landholding", item.total_landholding_acres != null ? `${item.total_landholding_acres} acres` : "Not provided"],
               ["Cultivated area", item.cultivated_area_acres != null ? `${item.cultivated_area_acres} acres` : "Not provided"],
-              ["Primary crop", value("primary_crop")],
+              ["Primary crop", displayCrop(value("primary_crop"), locale)],
             ].map(([label, fieldValue]) => (
               <div key={label} className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
                 <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{label}</p>
@@ -113,7 +115,7 @@ export default function FpoFarmerDetailPage() {
                       <h3 className="font-semibold text-slate-900">{farm.farm_name || "Unnamed farm"}</h3>
                       <p className="mt-1 text-sm text-slate-600">{farm.village_name || "Village unavailable"} · {farm.area_acres ?? "—"} acres</p>
                     </div>
-                    <span className="text-xs font-medium text-slate-500">{farm.crop_name || farm.crop_code || "Crop unavailable"}</span>
+                    <span className="text-xs font-medium text-slate-500">{displayCrop(farm.crop_name || farm.crop_code, locale) || "Crop unavailable"}</span>
                   </div>
                   <Link
                     to={`/fpo/farmers/${encodeURIComponent(farmerId)}/farms/${encodeURIComponent(farm.farm_id)}/intelligence`}

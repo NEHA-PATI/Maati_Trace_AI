@@ -338,7 +338,7 @@ export function getLandMetric(key) {
   return LAND_METRICS.find((metric) => metric.key === key) || null;
 }
 
-export function interpretLandMetric(key, rawValue) {
+export function interpretLandMetric(key, rawValue, localize = (value) => value) {
   const metric = getLandMetric(key);
   const value = Number(rawValue);
 
@@ -347,13 +347,13 @@ export function interpretLandMetric(key, rawValue) {
       metric,
       value: null,
       status: "unavailable",
-      interpretation: "No data",
-      headline: "No data",
-      banner: "This part of the field has not been checked yet.",
+      interpretation: localize("No data"),
+      headline: localize("No data"),
+      banner: localize("This part of the field has not been checked yet."),
       tip: "",
-      paragraph: "This part of the field has not been checked yet.",
-      label: "No data",
-      shortLabel: "No data",
+      paragraph: localize("This part of the field has not been checked yet."),
+      label: localize("No data"),
+      shortLabel: localize("No data"),
       color: "#94a3b8",
       textClass: "text-slate-500",
       badgeClass: "border-slate-200 bg-slate-50 text-slate-600",
@@ -368,12 +368,14 @@ export function interpretLandMetric(key, rawValue) {
     metric,
     value,
     status,
-    interpretation: metric.interpretations[status],
-    headline: message.headline || metric.interpretations[status],
-    banner: message.banner || metric.interpretations[status],
-    tip: message.tip || "",
-    paragraph: message.paragraph || "",
+    interpretation: localize(metric.interpretations[status]),
+    headline: localize(message.headline || metric.interpretations[status]),
+    banner: localize(message.banner || metric.interpretations[status]),
+    tip: localize(message.tip || ""),
+    paragraph: localize(message.paragraph || ""),
     ...METRIC_STATUSES[status],
+    label: localize(METRIC_STATUSES[status]?.label || ""),
+    shortLabel: localize(METRIC_STATUSES[status]?.shortLabel || ""),
   };
 }
 

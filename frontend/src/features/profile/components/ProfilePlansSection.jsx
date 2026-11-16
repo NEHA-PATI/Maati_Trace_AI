@@ -74,7 +74,7 @@ const CAPABILITIES = [
     label: "Crop health",
     icon: BarChart3,
     maatitrace: "Basic indices",
-    pro: "Per-H3 trends",
+    pro: "Per-cell trends",
   },
   {
     label: "Memberships",

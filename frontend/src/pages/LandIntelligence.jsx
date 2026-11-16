@@ -32,6 +32,7 @@ import {
 import { canViewTechnicalH3Layer } from "@/shared/rbac/permissions";
 import { getStoredUser } from "@/features/auth/session";
 import { getFarmerFpoRelationships } from "@/lib/api/fpo";
+import { useTranslation, translateLiteral, displayCrop, displayLocation } from "@/features/i18n";
 
 const PARAMETERS = [
   ...CALCULATED_METRICS.map((metric) => ({ key: metric.key, name: metric.name })),
@@ -40,7 +41,7 @@ const PARAMETERS = [
 const REGISTRATION_PIPELINE_STEPS = [
   "Validate farmer, crop and boundary",
   "Validate farm location",
-  "Generate H3 hexagons",
+  "Generate field grid",
   "Save farm record and polygon",
   "Start complete analysis",
 ];
@@ -95,11 +96,11 @@ function normalizeList(payload) {
   return payload?.items || payload?.data || payload?.grid_cells || payload?.grid_values || payload?.h3_cells || [];
 }
 
-function formatDate(value) {
+function formatDate(value, locale = "en") {
   if (!value) return "--";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  return date.toLocaleDateString(locale === "or" ? "or-IN" : "en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
 
 function metricDisplayName(metric, content) {
@@ -107,6 +108,25 @@ function metricDisplayName(metric, content) {
     ? content.find((item) => item.metric_key === metric.key)
     : null;
   return configured?.display_name || configured?.displayName || metric.name;
+}
+
+function localizeCalculatedResult(result, copy) {
+  return {
+    ...result,
+    label: copy(result.label),
+    shortLabel: copy(result.shortLabel),
+    headline: copy(result.headline),
+    paragraph: copy(result.paragraph),
+    fieldSentence: copy(result.fieldSentence),
+    signalMeaning: copy(result.signalMeaning),
+  };
+}
+
+function localizeFieldContent(content, copy) {
+  if (!content) return {};
+  return Object.fromEntries(
+    Object.entries(content).map(([key, value]) => [key, typeof value === "string" ? copy(value) : value]),
+  );
 }
 
 function Reveal({ children, delay = 0, className = "" }) {
@@ -133,6 +153,8 @@ function StatusBadge({ result, short = false, className = "" }) {
 }
 
 export default function LandIntelligence() {
+  const { locale } = useTranslation();
+  const copy = React.useCallback((value) => translateLiteral(value, locale), [locale]);
   const { farmId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -171,8 +193,8 @@ export default function LandIntelligence() {
 
   function updatePipelineStage(stage, status, details = []) {
     setPipelineStage(stage);
-    setPipelineStatus(status);
-    setPipelineDetails(details.filter(Boolean));
+    setPipelineStatus(copy(status));
+    setPipelineDetails(details.filter(Boolean).map(copy));
   }
 
   async function loadLandIntelligence(statusSnapshot = analysisStatus) {
@@ -180,13 +202,12 @@ export default function LandIntelligence() {
     const completedResultDate = statusSnapshot?.latest_completed_run?.result_date
       ? String(statusSnapshot.latest_completed_run.result_date).slice(0, 10)
       : "";
-    const [farmPayload, gridCellsPayload, gridValuesPayload, h3Payload, gridCalculationsPayload, farmCalculationsPayload] = await Promise.all([
+    // The first paint only needs farm geometry, grid geometry, and the latest
+    // calculated scores. Raw sensor values and the technical H3 overlay are
+    // secondary layers and must not block an already-materialized farm.
+    const [farmPayload, gridCellsPayload, gridCalculationsPayload, farmCalculationsPayload] = await Promise.all([
       getFarm(farmId),
       getFarmGridCells(farmId).catch(() => []),
-      // Load raw values once so switching between calculated and source
-      // parameters is a local map update, not another page load.
-      getLatestGridValues(farmId).catch(() => []),
-      getFarmH3Cells(farmId).catch(() => []),
       // Fetch the complete latest calculation set once. The map already has
       // every parameter it needs and can select a metric without refetching.
       getLatestGridCalculations(farmId, completedResultDate, "").catch(() => []),
@@ -196,31 +217,34 @@ export default function LandIntelligence() {
     if (requestId !== loadRequestRef.current) return;
 
     setFarm(farmPayload);
-    const content = await getMetricContent(farmPayload?.crop_code || "").catch(() => []);
-    if (requestId !== loadRequestRef.current) return;
-    setMetricContent(content);
     setGridCells(normalizeList(gridCellsPayload));
-    setGridValues(normalizeList(gridValuesPayload));
     setGridCalculations(normalizeList(gridCalculationsPayload));
     setFarmCalculations(normalizeList(farmCalculationsPayload));
-    setH3Cells(normalizeList(h3Payload));
+
+    // Secondary layers are intentionally fetched after the primary state has
+    // been committed, allowing the map and farm summary to render first.
+    window.setTimeout(async () => {
+      const [content, gridValuesPayload, h3Payload] = await Promise.all([
+        getMetricContent(farmPayload?.crop_code || "").catch(() => []),
+        getLatestGridValues(farmId).catch(() => []),
+        getFarmH3Cells(farmId).catch(() => []),
+      ]);
+      if (requestId !== loadRequestRef.current) return;
+      setMetricContent(content);
+      setGridValues(normalizeList(gridValuesPayload));
+      setH3Cells(normalizeList(h3Payload));
+    }, 0);
   }
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    // Read the run state before analytics. Existing latest rows may belong to
-    // the previous completed run while a new source materialization is still
-    // in progress; retaining that distinction prevents stale results from
-    // being presented as the active run's output.
-    getLatestAnalysisStatus(farmId)
-      .catch(() => null)
-      .then((status) => {
-        if (!cancelled) setAnalysisStatus(status);
-        return loadLandIntelligence(status);
-      })
+    // The polling effect owns analysis status. A completed existing farm can
+    // render immediately from its persisted latest rows without waiting for a
+    // second status request or blocking the first paint on status resolution.
+    loadLandIntelligence()
       .catch((err) => {
-        if (!cancelled) setError(err?.message || "Unable to load land intelligence.");
+        if (!cancelled) setError(err?.message || copy("Unable to load land intelligence."));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -267,14 +291,14 @@ export default function LandIntelligence() {
         setPipelineFailure("");
         setPipelineWarning("");
         setPipelineOpen(false);
-        await loadLandIntelligence(status).catch(() => null);
-        // The analysis writes to several backend tables. Reload once after an
-        // active run finishes so the browser reconstructs the page from the
-        // newly materialized data. Do not reload when merely opening a farm
-        // whose last run was already terminal, otherwise this would loop.
-        if (analysisWasActiveRef.current && ["completed", "completed_with_warnings", "succeeded"].includes(status.status)) {
+        // Existing farms already loaded their persisted result above. Only an
+        // analysis that was active while this page was open needs a refresh.
+        const needsRefresh = analysisWasActiveRef.current;
+        if (needsRefresh) await loadLandIntelligence(status).catch(() => null);
+        // The refresh above reconstructs the page from the newly materialized
+        // rows. A browser reload would repeat every request and reset the map.
+        if (needsRefresh && ["completed", "completed_with_warnings", "succeeded"].includes(status.status)) {
           analysisWasActiveRef.current = false;
-          window.location.reload();
         }
         return;
       }
@@ -283,7 +307,7 @@ export default function LandIntelligence() {
         analysisWasActiveRef.current = true;
         setRefreshing(true);
         setPipelineOpen(true);
-        setPipelineStatus(`Analysis ${status.status}`);
+        setPipelineStatus(copy(`Analysis ${status.status}`));
         timer = window.setTimeout(pollAnalysis, 2000);
       }
     }
@@ -386,37 +410,36 @@ export default function LandIntelligence() {
         setPipelineWarning("");
         setPipelineFailure(status.error_message || "The farm analysis pipeline failed.");
         setPipelineOpen(true);
-        setPipelineStatus("Pipeline failed");
+        setPipelineStatus(copy("Pipeline failed"));
       } else if (status?.status === "completed_with_warnings") {
         setPipelineFailure("");
-        setPipelineWarning("Analysis completed with source-data warnings. See stage details.");
+        setPipelineWarning(copy("Analysis completed with source-data warnings. See stage details."));
         setPipelineOpen(true);
-        setPipelineStatus("Analysis completed with warnings");
+        setPipelineStatus(copy("Analysis completed with warnings"));
       } else if (status?.status === "completed" || status?.status === "succeeded") {
-        setPipelineStatus("Analysis complete");
+        setPipelineStatus(copy("Analysis complete"));
         setPipelineOpen(false);
       } else {
-        setPipelineFailure("Analysis is still running. Reopen this farm to check its status.");
+        setPipelineFailure(copy("Analysis is still running. Reopen this farm to check its status."));
         setPipelineOpen(true);
-        setPipelineStatus("Analysis still running");
+        setPipelineStatus(copy("Analysis still running"));
       }
 
       try {
         await loadLandIntelligence(status);
       } catch (refreshErr) {
         console.warn("Land intelligence refresh warning", refreshErr);
-        setError(refreshErr?.message || "Analysis completed, but the page refresh failed. Please retry.");
+        setError(refreshErr?.message || copy("Analysis completed, but the page refresh failed. Please retry."));
       }
-      if (["completed", "completed_with_warnings", "succeeded"].includes(status?.status)) {
-        window.location.reload();
-      }
+      // loadLandIntelligence already refreshed the materialized rows; avoid a
+      // second full browser load after a manual analysis run.
     } catch (err) {
       const message = err?.payload?.detail?.message || err?.message || "Analysis failed.";
-      setPipelineFailure(message);
+      setPipelineFailure(copy(message));
       setPipelineWarning("");
       setPipelineOpen(true);
       setPipelineStage(ANALYSIS_STEPS.length - 1);
-      setPipelineStatus("Pipeline failed");
+      setPipelineStatus(copy("Pipeline failed"));
     } finally {
       manualRunRef.current = false;
       setRefreshing(false);
@@ -424,7 +447,7 @@ export default function LandIntelligence() {
   }
 
   // ---- derived, presentation-only ------------------------------------------
-  const locationLine = [farm?.village_name, farm?.block_name, farm?.district_name].filter(Boolean).join(", ") || "Location pending";
+  const locationLine = [farm?.village_name, displayLocation(farm?.block_name, locale), displayLocation(farm?.district_name, locale)].filter(Boolean).join(", ") || copy("Location pending");
   const selectedIndex = displaySelected
     ? displayCells.findIndex((cell) => String(cell.grid_cell_id) === String(displaySelected.grid_cell_id))
     : -1;
@@ -436,38 +459,38 @@ export default function LandIntelligence() {
     return {
       metric,
       row,
-      result: interpretCalculatedMetric(metric.key, row?.score, metricContent),
+        result: localizeCalculatedResult(interpretCalculatedMetric(metric.key, row?.score, metricContent), copy),
     };
   });
   const farmCalculatedReadings = CALCULATED_METRICS.map((metric) => {
     const row = farmCalculationList.find((item) => item.prediction_key === metric.key);
-    return { metric, row, result: interpretCalculatedMetric(metric.key, row?.score, metricContent) };
+    return { metric, row, result: localizeCalculatedResult(interpretCalculatedMetric(metric.key, row?.score, metricContent), copy) };
   });
   const calculatedReadingsForInterpretation = displaySelected ? selectedCalculatedReadings : farmCalculatedReadings;
   const signalReadings = calculatedReadingsForInterpretation.map(({ metric, result }) => ({ metric, result }));
   const calculatedFieldInterpretationText = buildCalculatedFieldInterpretation(calculatedReadingsForInterpretation, {
-    cropName: farm?.crop_name || farm?.crop_code || "Your crop",
-    contentOverrides: { fieldInterpretation: metricContent.find((item) => item.metric_key === "crop_condition")?.field_interpretation || {} },
+    cropName: displayCrop(farm?.crop_name || farm?.crop_code || copy("Your crop"), locale),
+    contentOverrides: { fieldInterpretation: localizeFieldContent(metricContent.find((item) => item.metric_key === "crop_condition")?.field_interpretation, copy) },
   });
   const calculatedLegend = [
-    { label: "Good", color: "#16a34a" },
-    { label: "Watch", color: "#84cc16" },
-    { label: "Attention", color: "#eab308" },
-    { label: "High", color: "#f97316" },
-    { label: "Critical", color: "#dc2626" },
+    { label: copy("Good"), color: "#16a34a" },
+    { label: copy("Watch"), color: "#84cc16" },
+    { label: copy("Attention"), color: "#eab308" },
+    { label: copy("High"), color: "#f97316" },
+    { label: copy("Critical"), color: "#dc2626" },
   ];
 
   // Shared body of the selected-cell / farm-summary panel (desktop aside + mobile sheet).
   const panelBody = () => (
     <>
       <div className="text-[10.5px] font-extrabold uppercase tracking-[0.08em] text-[var(--mt-leaf-deep)]">
-        {displaySelected ? "Selected land cell" : "Calculated crop intelligence"}
+        {displaySelected ? copy("Selected land cell") : copy("Calculated crop intelligence")}
       </div>
       <div className="mt-1 flex items-center justify-between gap-3">
         <div className="text-[18px] font-extrabold text-[var(--mt-ink)]">
           {displaySelected
             ? (selectedIndex >= 0 ? `Cell ${selectedIndex + 1} of ${displayCells.length}` : "This cell")
-            : "Whole farm"}
+            : copy("Whole farm")}
         </div>
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--mt-leaf-deep)] text-white">
           <Activity className="h-4 w-4" strokeWidth={2.2} />
@@ -480,20 +503,20 @@ export default function LandIntelligence() {
           className="mt-2 inline-flex items-center gap-1 text-[12px] font-bold text-[var(--mt-leaf-deep)]"
         >
           <ChevronRight className="h-3.5 w-3.5 rotate-180" strokeWidth={2.6} />
-          Show whole farm
+          {copy("Show whole farm")}
         </button>
       )}
 
       {calculatedReadingsForInterpretation.length > 0 && (
         <div className="mt-4 rounded-[var(--mt-radius-md)] border border-emerald-100 bg-emerald-50/40 p-3">
           <div className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-emerald-800">
-            Calculated crop intelligence
+            {copy("Calculated crop intelligence")}
           </div>
           <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
             {calculatedReadingsForInterpretation.map(({ metric, result }) => (
               <div key={metric.key} className={`rounded-xl border p-2.5 ${result.surfaceClass}`}>
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-[11px] font-bold leading-tight text-[var(--mt-ink)]">{metricDisplayName(metric, metricContent)}</span>
+                  <span className="text-[11px] font-bold leading-tight text-[var(--mt-ink)]">{copy(metricDisplayName(metric, metricContent))}</span>
                   <span className={`rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${result.className}`}>{result.label}</span>
                 </div>
                 <div className={`mt-1 text-[10px] font-bold ${result.textClass}`}>{result.headline}</div>
@@ -507,14 +530,14 @@ export default function LandIntelligence() {
       <div className="mt-4 rounded-[var(--mt-radius-md)] bg-[var(--mt-leaf-tint)] p-4">
         <div className="flex items-center gap-2 text-[12.5px] font-extrabold text-[var(--mt-leaf-deep)]">
           <Sparkles className="h-4 w-4" strokeWidth={2.2} />
-          Field interpretation
+          {copy("Field interpretation")}
         </div>
         <p className="mt-1.5 text-[12.5px] font-semibold leading-relaxed text-[var(--mt-ink)]">{calculatedFieldInterpretationText}</p>
       </div>
 
       {!hasAnalysis && (
         <div className="mt-3 rounded-[12px] bg-[var(--mt-gold-tint)] p-3 text-[12px] font-semibold text-[var(--mt-gold-text)]">
-          This field has not been checked yet. Tap &ldquo;Check Again&rdquo; to run the first check.
+          {copy("This field has not been checked yet. Tap “Check Again” to run the first check.")}
         </div>
       )}
     </>
@@ -531,14 +554,14 @@ export default function LandIntelligence() {
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <p className="text-sm font-extrabold text-slate-900">Checking your field</p>
+                <p className="text-sm font-extrabold text-slate-900">{copy("Checking your field")}</p>
                 <span className="flex gap-1" aria-hidden="true">
                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.3s]" />
                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.15s]" />
                   <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600" />
                 </span>
               </div>
-              <p className="mt-1 text-xs font-medium text-slate-500">Analysing satellite signals and preparing your field insights.</p>
+              <p className="mt-1 text-xs font-medium text-slate-500">{copy("Analysing satellite signals and preparing your field insights.")}</p>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-teal-100">
                 <div className="h-full w-2/5 animate-[pulse_1.8s_ease-in-out_infinite] rounded-full bg-gradient-to-r from-teal-600 via-emerald-500 to-teal-600" />
               </div>
@@ -553,7 +576,7 @@ export default function LandIntelligence() {
     <Motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-surface">
       <HexagonPipelineLoader
         open={pipelineOpen}
-        title="Land analysis pipeline"
+        title={copy("Land analysis pipeline")}
         steps={pipelineSteps}
         currentStep={pipelineStage}
         status={pipelineStatus}
@@ -564,7 +587,7 @@ export default function LandIntelligence() {
           pipelineFailure || pipelineWarning
             ? [
                 {
-                  label: "Retry Analysis",
+                  label: copy("Retry Analysis"),
                   variant: "primary",
                   onClick: () => {
                     setPipelineFailure("");
@@ -572,7 +595,7 @@ export default function LandIntelligence() {
                   },
                 },
                 {
-                  label: "Close",
+                  label: copy("Close"),
                   onClick: () => setPipelineOpen(false),
                 },
               ]
@@ -588,14 +611,14 @@ export default function LandIntelligence() {
           className="flex h-11 items-center gap-1.5 rounded-full bg-[var(--mt-paper-warm)] px-3 text-[13px] font-bold text-[var(--mt-ink)]"
         >
           <ArrowLeft className="h-4 w-4" strokeWidth={2.4} />
-          Back
+          {copy("Back")}
         </button>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[16px] font-extrabold text-[var(--mt-ink)]">{farm?.farm_name || "Your farm"}</div>
+          <div className="truncate text-[16px] font-extrabold text-[var(--mt-ink)]">{farm?.farm_name || copy("Your farm")}</div>
           <div className="truncate text-[12px] font-semibold text-[var(--mt-ink-soft)]">{locationLine}</div>
         </div>
         <span className="inline-block max-w-[120px] truncate rounded-full border border-[var(--mt-leaf)]/30 bg-[var(--mt-leaf-tint)] px-2.5 py-1.5 text-[11px] font-extrabold text-[var(--mt-leaf-deep)] sm:max-w-[180px] sm:px-3 sm:text-[12px]">
-          {farm?.crop_name || farm?.crop_code || "Crop not configured"}
+          {displayCrop(farm?.crop_name || farm?.crop_code || copy("Crop not configured"), locale)}
         </span>
         <button
           type="button"
@@ -604,7 +627,7 @@ export default function LandIntelligence() {
           className="flex h-11 items-center gap-2 rounded-full bg-[var(--mt-leaf)] px-4 text-[13px] font-bold text-white disabled:opacity-60"
         >
           <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} strokeWidth={2.4} />
-          <span className="hidden sm:inline">Check Again</span>
+          <span className="hidden sm:inline">{copy("Check Again")}</span>
         </button>
       </header>
 
@@ -619,14 +642,14 @@ export default function LandIntelligence() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <p className="text-sm font-extrabold text-slate-900">Checking your field</p>
+                <p className="text-sm font-extrabold text-slate-900">{copy("Checking your field")}</p>
                   <span className="flex gap-1" aria-hidden="true">
                     <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.3s]" />
                     <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600 [animation-delay:-0.15s]" />
                     <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-teal-600" />
                   </span>
                 </div>
-                <p className="mt-1 text-xs font-medium text-slate-500">Analysing satellite signals and preparing your field insights.</p>
+                <p className="mt-1 text-xs font-medium text-slate-500">{copy("Analysing satellite signals and preparing your field insights.")}</p>
                 <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-teal-100">
                   <div className="h-full w-2/5 animate-[pulse_1.8s_ease-in-out_infinite] rounded-full bg-gradient-to-r from-teal-600 via-emerald-500 to-teal-600" />
                 </div>
@@ -641,7 +664,7 @@ export default function LandIntelligence() {
         )}
         {analysisStatus && ["running", "queued"].includes(analysisStatus.status) && (
           <div className="rounded-[var(--mt-radius-md)] border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
-            A new analysis is still running. The values below are from the latest completed analysis and will refresh automatically when this run finishes.
+            {copy("A new analysis is still running. The values below are from the latest completed analysis and will refresh automatically when this run finishes.")}
           </div>
         )}
 
@@ -657,9 +680,9 @@ export default function LandIntelligence() {
             <div className="relative z-10 flex h-full flex-col items-center justify-center text-center">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-white/80 px-3.5 py-1.5 text-[11.5px] font-extrabold tracking-wide text-emerald-900 shadow-sm backdrop-blur-sm">
                 <MapPin className="h-3.5 w-3.5" strokeWidth={2.4} />
-                Field Check
+                {copy("Field Check")}
               </span>
-              <h1 className="mt-3 text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-slate-900 md:text-[27px]">{farm?.farm_name || "Your farm"}</h1>
+              <h1 className="mt-3 text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-slate-900 md:text-[27px]">{farm?.farm_name || copy("Your farm")}</h1>
               <div className="mt-2 flex items-center justify-center gap-1.5 text-[13.5px] font-bold text-teal-800">
                 <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
                 <span className="truncate">{locationLine}</span>
@@ -667,7 +690,7 @@ export default function LandIntelligence() {
               <div className="mt-4 flex flex-wrap gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/85 px-3.5 py-1.5 text-[12.5px] font-bold text-slate-800 shadow-sm backdrop-blur-sm">
                   <CalendarDays className="h-3.5 w-3.5" strokeWidth={2.2} />
-                  {latestSceneDate ? `Checked ${formatDate(latestSceneDate)}` : "Not checked yet"}
+                  {latestSceneDate ? `${copy("Checked")} ${formatDate(latestSceneDate, locale)}` : copy("Not checked yet")}
                 </span>
               </div>
             </div>
@@ -679,14 +702,14 @@ export default function LandIntelligence() {
         </Reveal>
 
         {/* ── priority banner ──────────────────────────────────────────── */}
-        {user?.role === "farmer" ? <Reveal delay={0.04} className="h-full"><section className="h-full rounded-2xl bg-gradient-to-br from-teal-50/70 via-white to-emerald-50/40 p-4 md:p-5"><div className="flex h-full flex-col"><div className="flex flex-wrap items-start justify-between gap-4"><div className="flex min-w-0 items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-700 text-white shadow-sm"><Sprout className="h-5 w-5" strokeWidth={2.2} /></span><div className="min-w-0"><p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-teal-700">Farm sharing</p><h2 className="mt-1 text-[17px] font-extrabold leading-tight text-slate-900">FPO connections for this farm</h2><p className="mt-1 max-w-md text-[13px] leading-5 text-slate-600">Connect this farm with trusted support while keeping your other land private.</p></div></div><div className="flex flex-wrap gap-2"><Link to={`/farmer/fpo?farm_id=${encodeURIComponent(farmId)}`} className="inline-flex w-fit items-center justify-center rounded-xl border border-teal-700 bg-teal-700 px-3.5 py-2 text-[13px] font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-teal-800 hover:shadow-md">Manage FPOs</Link><Link to={`/farmer/fpo?farm_id=${encodeURIComponent(farmId)}`} className="inline-flex w-fit items-center justify-center rounded-xl border border-teal-200 bg-white px-3.5 py-2 text-[13px] font-bold text-teal-800 shadow-sm transition hover:-translate-y-0.5 hover:border-teal-300 hover:bg-teal-50 hover:shadow-md">Connect FPO</Link></div></div><div className="mt-5 border-t border-teal-200/70 pt-4">{farmFpoRelationships.length ? <div className="flex flex-wrap gap-2">{farmFpoRelationships.map((relationship) => <Link key={relationship.relationship_id} to={`/farmer/farms/${farmId}/fpo/${relationship.relationship_id}`} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white/85 px-3 py-2 text-sm font-bold text-slate-800 shadow-sm transition hover:border-teal-300 hover:bg-white"><span>{relationship.fpo_name || "FPO"}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${relationship.status === "ACTIVE" ? "bg-emerald-100 text-emerald-800" : relationship.status === "PENDING_FPO_ACCEPTANCE" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}>{String(relationship.status || "").replaceAll("_", " ")}</span></Link>)}</div> : <div className="flex items-start gap-3 rounded-xl border border-dashed border-teal-200 bg-white/70 px-3.5 py-3"><span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-teal-100 text-teal-700"><Sparkles className="h-3.5 w-3.5" /></span><div><p className="text-[13px] font-bold text-slate-800">No FPO connected yet</p><p className="mt-0.5 text-[12px] leading-5 text-slate-600">Find an approved FPO to send a consent-based request for this farm.</p></div></div>}</div></div></section></Reveal> : null}
+        {user?.role === "farmer" ? <Reveal delay={0.04} className="h-full"><section className="h-full rounded-2xl bg-gradient-to-br from-teal-50/70 via-white to-emerald-50/40 p-4 md:p-5"><div className="flex h-full flex-col"><div className="flex flex-wrap items-start justify-between gap-4"><div className="flex min-w-0 items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-teal-700 text-white shadow-sm"><Sprout className="h-5 w-5" strokeWidth={2.2} /></span><div className="min-w-0"><p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-teal-700">{copy("Farm sharing")}</p><h2 className="mt-1 text-[17px] font-extrabold leading-tight text-slate-900">{copy("FPO connections for this farm")}</h2><p className="mt-1 max-w-md text-[13px] leading-5 text-slate-600">{copy("Connect this farm with trusted support while keeping your other land private.")}</p></div></div><div className="flex flex-wrap gap-2"><Link to={`/farmer/fpo?farm_id=${encodeURIComponent(farmId)}`} className="inline-flex w-fit items-center justify-center rounded-xl border border-teal-700 bg-teal-700 px-3.5 py-2 text-[13px] font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-teal-800 hover:shadow-md">{copy("Manage FPOs")}</Link><Link to={`/farmer/fpo?farm_id=${encodeURIComponent(farmId)}`} className="inline-flex w-fit items-center justify-center rounded-xl border border-teal-200 bg-white px-3.5 py-2 text-[13px] font-bold text-teal-800 shadow-sm transition hover:-translate-y-0.5 hover:border-teal-300 hover:bg-teal-50 hover:shadow-md">{copy("Connect FPO")}</Link></div></div><div className="mt-5 border-t border-teal-200/70 pt-4">{farmFpoRelationships.length ? <div className="flex flex-wrap gap-2">{farmFpoRelationships.map((relationship) => <Link key={relationship.relationship_id} to={`/farmer/farms/${farmId}/fpo/${relationship.relationship_id}`} className="inline-flex items-center gap-2 rounded-xl border border-teal-100 bg-white/85 px-3 py-2 text-sm font-bold text-slate-800 shadow-sm transition hover:border-teal-300 hover:bg-white"><span>{relationship.fpo_name || copy("FPO")}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${relationship.status === "ACTIVE" ? "bg-emerald-100 text-emerald-800" : relationship.status === "PENDING_FPO_ACCEPTANCE" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}>{copy(relationship.status === "ACTIVE" ? "ACTIVE" : relationship.status === "PENDING_FPO_ACCEPTANCE" ? "PENDING_FPO_ACCEPTANCE" : String(relationship.status || "").replaceAll("_", " "))}</span></Link>)}</div> : <div className="flex items-start gap-3 rounded-xl border border-dashed border-teal-200 bg-white/70 px-3.5 py-3"><span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-teal-100 text-teal-700"><Sparkles className="h-3.5 w-3.5" /></span><div><p className="text-[13px] font-bold text-slate-800">{copy("No FPO connected yet")}</p><p className="mt-0.5 text-[12px] leading-5 text-slate-600">{copy("Find an approved FPO to send a consent-based request for this farm.")}</p></div></div>}</div></div></section></Reveal> : null}
         </div>
 
         {/* ── crop-specific calculated intelligence ────────────────────── */}
         {/* ── map + selected cell ──────────────────────────────────────── */}
         <h2 className="flex items-center gap-2 pt-2 text-[16.5px] font-extrabold text-[var(--mt-ink)]">
           <Layers className="h-[18px] w-[18px]" strokeWidth={2.1} />
-          Land Health Map
+          {copy("Land Health Map")}
         </h2>
 
         <div className="grid gap-4 xl:grid-cols-[1fr_380px] xl:items-start">
@@ -694,7 +717,7 @@ export default function LandIntelligence() {
           <Reveal className="overflow-hidden rounded-[var(--mt-radius-md)] border border-[var(--mt-line)] bg-white">
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 md:px-5">
               <p className="text-[12.5px] font-semibold text-[var(--mt-ink-soft)]">
-                Viewing: <b className="text-[var(--mt-ink)]">{selectedParameterInfo?.name || selectedParameter}</b>
+                {copy("Viewing:")} <b className="text-[var(--mt-ink)]">{copy(selectedParameterInfo?.name || selectedParameter)}</b>
               </p>
               {canViewTechnicalH3Layer(user) && (
                 <button
@@ -705,7 +728,7 @@ export default function LandIntelligence() {
                   }`}
                 >
                   <Layers className="h-3.5 w-3.5" strokeWidth={2.2} />
-                  Detailed view {h3Enabled ? "on" : "off"}
+                  {copy("Detailed view")} {h3Enabled ? copy("on") : copy("off")}
                 </button>
               )}
             </div>
@@ -722,7 +745,7 @@ export default function LandIntelligence() {
                       : "border-[var(--mt-line)] bg-white text-[var(--mt-ink)]"
                   }`}
                 >
-                  {item.name}
+                  {copy(item.name)}
                 </button>
               ))}
             </div>
@@ -737,6 +760,7 @@ export default function LandIntelligence() {
                 selectedGridCellId={displaySelected?.grid_cell_id}
                 showH3Layer={h3Enabled}
                 userRole={user?.role}
+                localize={copy}
                 maxZoom={19}
               />
             </div>
@@ -788,7 +812,7 @@ export default function LandIntelligence() {
                   className="mb-2 ml-auto flex h-10 items-center gap-1.5 rounded-full bg-[var(--mt-paper-warm)] px-3.5 text-[13px] font-bold text-[var(--mt-ink)]"
                 >
                   <X className="h-4 w-4" strokeWidth={2.4} />
-                  Close
+                  {copy("Close")}
                 </button>
                 {panelBody()}
               </Motion.div>
@@ -800,10 +824,10 @@ export default function LandIntelligence() {
         <div className="pt-2">
           <h2 className="flex items-center gap-2 text-[16.5px] font-extrabold text-[var(--mt-ink)]">
             <Sparkles className="h-[18px] w-[18px]" strokeWidth={2.1} />
-            Every Signal, Explained
+            {copy("Every Signal, Explained")}
           </h2>
           <p className="mt-1 text-[12.5px] font-semibold text-[var(--mt-ink-soft)]">
-            {displaySelected ? "For the cell you picked on the map" : "Across the whole farm"}
+            {displaySelected ? copy("For the cell you picked on the map") : copy("Across the whole farm")}
           </p>
         </div>
         {calculatedReadingsForInterpretation.length > 0 && (
@@ -814,7 +838,7 @@ export default function LandIntelligence() {
                 <div key={metric.key} className="flex flex-col gap-3 border-b border-[var(--mt-line)] p-4 last:border-b-0 md:flex-row md:items-start md:gap-5 md:px-5" style={{ borderLeft: `4px solid ${result.color}` }}>
                   <div className="flex items-center gap-3 md:w-[240px] md:shrink-0">
                     <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-[11px] ${result.className}`}><Icon className="h-4 w-4" style={{ color: result.color }} strokeWidth={2.2} /></span>
-                    <div className="min-w-0"><div className="text-[14px] font-extrabold text-[var(--mt-ink)]">{metricDisplayName(metric, metricContent)}</div><StatusBadge result={result} className="mt-1" /></div>
+                    <div className="min-w-0"><div className="text-[14px] font-extrabold text-[var(--mt-ink)]">{copy(metricDisplayName(metric, metricContent))}</div><StatusBadge result={result} className="mt-1" /></div>
                   </div>
                   <div className="text-[13.5px] font-semibold leading-relaxed text-[var(--mt-ink)]">
                     <p>{result.signalMeaning}</p>
