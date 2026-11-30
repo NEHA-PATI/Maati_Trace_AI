@@ -201,6 +201,14 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Live field navigation markers: deliberately distinct from farm and analysis pins. */
+.mt-navigation-marker { background: transparent; border: 0; }
+.mt-current-arrow { width: 42px; height: 42px; display: grid; place-items: center; filter: drop-shadow(0 2px 3px rgba(15, 23, 42, .35)); transform-origin: center; }
+.mt-current-arrow::before { content: ""; position: absolute; width: 30px; height: 30px; border-radius: 999px; background: rgba(37, 99, 235, .18); border: 1px solid rgba(37, 99, 235, .35); }
+.mt-current-arrow span { position: relative; width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 24px solid #2563eb; }
+.mt-target-marker { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 999px; background: #f97316; color: white; border: 3px solid white; box-shadow: 0 3px 8px rgba(124, 45, 18, .35); font-size: 22px; font-weight: 700; }
+.mt-target-marker span { line-height: 1; transform: translateY(-1px); }
+
 /* Application-wide typography */
 html,
 body,

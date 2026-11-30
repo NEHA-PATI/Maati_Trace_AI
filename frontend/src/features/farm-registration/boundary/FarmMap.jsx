@@ -1,5 +1,5 @@
-import { createElement, useCallback, useMemo, useRef, useState } from "react";
-import { Circle, MapContainer, ZoomControl } from "react-leaflet";
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Circle, CircleMarker, MapContainer, Popup, ZoomControl } from "react-leaflet";
 import { LocateFixed, MousePointer2, Move, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import "leaflet/dist/leaflet.css";
 import { MAP_CONFIG } from "@/lib/mapConfig";
@@ -19,7 +19,7 @@ function MapAction({ label, icon: Icon, className = "", ...props }) {
   );
 }
 
-export default function FarmMap({ geometry, onGeometryChange, resolvedLocation, onConfirm }) {
+export default function FarmMap({ geometry, onGeometryChange, resolvedLocation, onConfirm, onLocationChange }) {
   const { t } = useTranslation();
   const [command, setCommand] = useState(null);
   const [drawing, setDrawing] = useState(false);
@@ -27,6 +27,13 @@ export default function FarmMap({ geometry, onGeometryChange, resolvedLocation, 
   const historyRef = useRef([]);
   const lastGeometryRef = useRef(geometry);
   const gps = useDeviceLocation();
+  const lastGpsRef = useRef(null);
+  useEffect(() => {
+    if (gps.location && gps.location !== lastGpsRef.current) {
+      lastGpsRef.current = gps.location;
+      onLocationChange?.({ ...gps.location, source: "gps", capturedAt: new Date().toISOString() });
+    }
+  }, [gps.location, onLocationChange]);
   const summary = useMemo(() => calculateBoundarySummary(geometry), [geometry]);
   const polygonBounds = useMemo(() => geoJsonBounds(geometry), [geometry]);
   const cameraTarget = gps.location || resolvedLocation;
@@ -57,6 +64,11 @@ export default function FarmMap({ geometry, onGeometryChange, resolvedLocation, 
           <ZoomControl position="bottomright" />
           <MapCamera target={cameraTarget} bounds={resolvedLocation?.extent ? [[resolvedLocation.extent.ymin, resolvedLocation.extent.xmin], [resolvedLocation.extent.ymax, resolvedLocation.extent.xmax]] : null} polygonBounds={geometry ? polygonBounds : null} isEditing={drawing} />
           <BoundaryDrawingController geometry={geometry} command={command} onGeometryChange={handleGeometryChange} onDrawingChange={setDrawing} onError={setMapMessage} />
+          {resolvedLocation?.latitude !== undefined && resolvedLocation?.longitude !== undefined && !gps.location ? (
+            <CircleMarker center={[resolvedLocation.latitude, resolvedLocation.longitude]} radius={9} pathOptions={{ color: "#ffffff", weight: 3, fillColor: "#2563eb", fillOpacity: 0.95 }}>
+              <Popup>Selected farm location<br />{resolvedLocation.latitude.toFixed(6)}, {resolvedLocation.longitude.toFixed(6)}</Popup>
+            </CircleMarker>
+          ) : null}
           {gps.location ? <Circle center={[gps.location.latitude, gps.location.longitude]} radius={Math.max(gps.location.accuracy, 3)} pathOptions={{ color: "#2563eb", fillColor: "#60a5fa", fillOpacity: 0.17, weight: 2 }} /> : null}
         </MapContainer>
       </div>

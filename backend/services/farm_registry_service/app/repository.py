@@ -36,6 +36,7 @@ FARM_SELECT = """
     is_active,
     created_at,
     updated_at
+    ,location_latitude, location_longitude, location_accuracy_m, location_source, location_captured_at
 """
 
 
@@ -99,6 +100,7 @@ def create_farm(data: dict[str, Any]) -> dict[str, Any]:
             area_acres,
             bbox,
             boundary_hash
+            ,location_latitude, location_longitude, location_accuracy_m, location_source, location_captured_at
         )
         VALUES (
             :farmer_id,
@@ -123,6 +125,7 @@ def create_farm(data: dict[str, Any]) -> dict[str, Any]:
             :area_acres,
             CAST(:bbox AS jsonb),
             :boundary_hash
+            ,:location_latitude, :location_longitude, :location_accuracy_m, :location_source, :location_captured_at
         )
         RETURNING {FARM_SELECT};
         """
@@ -150,6 +153,11 @@ def create_farm(data: dict[str, Any]) -> dict[str, Any]:
         "area_acres": data.get("area_acres"),
         "bbox": json.dumps(data.get("bbox")),
         "boundary_hash": data.get("boundary_hash"),
+        "location_latitude": data.get("location_latitude"),
+        "location_longitude": data.get("location_longitude"),
+        "location_accuracy_m": data.get("location_accuracy_m"),
+        "location_source": data.get("location_source"),
+        "location_captured_at": data.get("location_captured_at"),
     }
     try:
         with engine.begin() as conn:

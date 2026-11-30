@@ -11,6 +11,7 @@ function readResource(key, locale) {
 // Global UI copy. Keep API/user data out of this catalogue: only stable,
 // software-owned text belongs here.
 export const UI_STRINGS = {
+  soilAnalysis: { en: "Soil Analysis", or: "ମାଟି ବିଶ୍ଳେଷଣ" },
   home: { en: "Home", or: "ମୁଖ୍ୟ ପୃଷ୍ଠା" },
   homeAria: { en: "MaatiTrace home", or: "ମାଟିଟ୍ରେସ୍ ମୁଖ୍ୟ ପୃଷ୍ଠା" },
   landIntelligence: { en: "Land Intelligence", or: "ଜମି ସୂଚନା" },

@@ -237,6 +237,11 @@ def register_farm(context: RequestContext, payload: FarmRegisterRequest) -> dict
                 "area_acres": area_acres,
                 "bbox": h3_result.get("bbox"),
                 "boundary_hash": geometry_fingerprint(payload.polygon),
+                "location_latitude": payload.location_latitude,
+                "location_longitude": payload.location_longitude,
+                "location_accuracy_m": payload.location_accuracy_m,
+                "location_source": payload.location_source,
+                "location_captured_at": payload.location_captured_at,
             }
         )
     except FarmRegistryRepositoryError as exc:

@@ -54,7 +54,7 @@ class LatestAnalysisRequest(BaseModel):
     )
     max_cloud_cover: float | None = Field(default=40, ge=0, le=100)
     h3_resolution: int = Field(default=12, ge=7, le=12)
-    max_items_per_dataset: int = Field(default=1, ge=1, le=31)
+    max_items_per_dataset: int = Field(default=1, ge=1, le=365)
     max_candidate_scenes: int = Field(default=10, ge=1, le=50)
     provider: str = "planetary_computer"
     collection_id: str = "sentinel-2-l2a"
@@ -92,7 +92,7 @@ class LatestAnalysisRequest(BaseModel):
     )
     max_cloud_cover: float | None = Field(default=40, ge=0, le=100)
     h3_resolution: int = Field(default=12, ge=7, le=12)
-    max_items_per_dataset: int = Field(default=1, ge=1, le=31)
+    max_items_per_dataset: int = Field(default=1, ge=1, le=365)
     max_candidate_scenes: int = Field(default=10, ge=1, le=50)
     provider: str = "planetary_computer"
     collection_id: str = "sentinel-2-l2a"

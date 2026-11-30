@@ -13,6 +13,10 @@ export default function EsriBasemap({ onError }) {
 
     const layerOptions = {
       token: MAP_CONFIG.apiKey,
+      // esri-leaflet 3.x still uses the mature-support tile basemap API.
+      // Keep the current imagery/labels behavior without emitting a warning;
+      // migrating to vectorBasemapLayer requires a separate Esri vector plugin.
+      ignoreDeprecationWarning: true,
       maxZoom: MAP_CONFIG.zoom.maximum,
       maxNativeZoom: MAP_CONFIG.zoom.nativeImagery,
     };

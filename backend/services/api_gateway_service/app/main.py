@@ -5,12 +5,12 @@ import httpx
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from services.api_gateway_service.app.proxy import (
     UPSTREAM_CLIENT_STATE_KEY,
     GatewayProxyError,
     create_upstream_client,
-    get_route_targets,
     proxy_health_request,
     proxy_request,
 )
@@ -39,7 +39,27 @@ app = FastAPI(
     title="MaatiTrace API Gateway Service",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
+
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+        response.headers.setdefault("Cache-Control", "no-store")
+        if settings.app_env == "production":
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return response
+
+
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -77,12 +97,10 @@ def ready():
     )
 
 
-@app.get("/api/routes")
-def routes():
-    return {
-        "gateway": SERVICE_NAME,
-        "routes": get_route_targets(),
-    }
+@app.get("/api/routes", include_in_schema=False)
+async def routes():
+    # Internal topology must never be exposed to unauthenticated browsers.
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
 
 
 @app.post("/fpo-uploads", include_in_schema=False)

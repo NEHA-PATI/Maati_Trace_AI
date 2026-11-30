@@ -28,6 +28,10 @@ function addLayer(map, geometry, ref, onGeometryChange) {
   });
 }
 
+function disableGlobalEditMode(map) {
+  if (map.pm?.globalEditModeEnabled?.()) map.pm.disableGlobalEditMode();
+}
+
 export default function BoundaryDrawingController({ geometry, command, onGeometryChange, onDrawingChange, onError }) {
   const map = useMap();
   const polygonLayerRef = useRef(null);
@@ -68,7 +72,7 @@ export default function BoundaryDrawingController({ geometry, command, onGeometr
     map.on("pm:intersect", handleIntersection);
     return () => {
       map.pm.disableDraw();
-      map.pm.disableGlobalEditMode();
+      disableGlobalEditMode(map);
       if (pendingZoomHandlerRef.current) {
         map.off("zoomend", pendingZoomHandlerRef.current);
         pendingZoomHandlerRef.current = null;
@@ -96,7 +100,7 @@ export default function BoundaryDrawingController({ geometry, command, onGeometr
         polygonLayerRef.current = null;
         onGeometryChange(null);
       }
-      map.pm.disableGlobalEditMode();
+      disableGlobalEditMode(map);
       map.pm.enableDraw("Polygon", {
         allowSelfIntersection: false,
         continueDrawing: false,
@@ -123,15 +127,15 @@ export default function BoundaryDrawingController({ geometry, command, onGeometr
       map.pm.enableGlobalEditMode({ allowSelfIntersection: false });
       onDrawingChange(false);
     } else if (command.type === "stop-editing") {
-      map.pm.disableGlobalEditMode();
+      disableGlobalEditMode(map);
       onDrawingChange(false);
     } else if (command.type === "clear") {
-      map.pm.disableDraw(); map.pm.disableGlobalEditMode();
+      map.pm.disableDraw(); disableGlobalEditMode(map);
       if (polygonLayerRef.current) { map.removeLayer(polygonLayerRef.current); polygonLayerRef.current = null; }
       onGeometryChange(null);
       onDrawingChange(false);
     } else if (command.type === "replace") {
-      map.pm.disableDraw(); map.pm.disableGlobalEditMode();
+      map.pm.disableDraw(); disableGlobalEditMode(map);
       if (polygonLayerRef.current) { map.removeLayer(polygonLayerRef.current); polygonLayerRef.current = null; }
       addLayer(map, command.geometry, polygonLayerRef, onGeometryChange);
       onDrawingChange(false);

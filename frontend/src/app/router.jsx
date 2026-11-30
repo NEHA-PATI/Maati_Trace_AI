@@ -84,6 +84,8 @@ import Notifications from "@/pages/Notifications";
 import OurMethod from "@/pages/OurMethod";
 import UseCases from "@/pages/UseCases";
 import FpoUploadsPage from "@/pages/FpoUploadsPage";
+import SoilAnalysisPage from "@/pages/SoilAnalysisPage";
+import AdminSoilAnalysisPage from "@/pages/AdminSoilAnalysisPage";
 
 function RouteLayout() {
   return (
@@ -137,6 +139,7 @@ export const router = createBrowserRouter(
             { path: "/admin/farm-registry", element: <SystemManagementPage /> },
             { path: "/admin/analytics", element: <SystemManagementPage /> },
             { path: "/admin/hot-stream", element: <SystemManagementPage /> },
+            { path: "/admin/soil-analysis", element: <AdminSoilAnalysisPage /> },
           ],
         },
         {
@@ -270,7 +273,10 @@ export const router = createBrowserRouter(
         },
         {
           element: <ProtectedRoute permission="landIntelligence" />,
-          children: [{ path: "/land/:farmId", element: <LandIntelligence /> }],
+          children: [
+            { path: "/land/:farmId", element: <LandIntelligence /> },
+            { path: "/land/:farmId/soil-analysis", element: <SoilAnalysisPage /> },
+          ],
         },
         {
           element: <ProtectedRoute permission="cropDiary" />,

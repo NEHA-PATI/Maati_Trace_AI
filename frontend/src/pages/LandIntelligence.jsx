@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
-  Activity, ArrowLeft, CalendarDays, ChevronRight,
+  Activity, ArrowLeft, CalendarDays, ChevronRight, FlaskConical,
   Droplets, Layers, Leaf, MapPin, Mountain, RefreshCw,
   Sparkles, Sprout, Sun, TrendingUp, Waves, X,
 } from "lucide-react";
@@ -179,6 +179,7 @@ export default function LandIntelligence() {
   const [selectedParameter, setSelectedParameter] = useState("crop_condition");
   const [selectedCell, setSelectedCell] = useState(null);
   const [selectedDetails, setSelectedDetails] = useState(null);
+  const [navigationDestination, setNavigationDestination] = useState(null);
   const [showH3, setShowH3] = useState(false);
   const [pipelineOpen, setPipelineOpen] = useState(enteredFromBootstrap);
   const [pipelineStage, setPipelineStage] = useState(pipelineOffset);
@@ -368,6 +369,34 @@ export default function LandIntelligence() {
   const hasAnalysis = Boolean(farmCalculationList.length || gridCalculations.length || gridValues.length);
   const selectedParameterInfo = PARAMETERS.find((item) => item.key === selectedParameter);
 
+  function targetPoint(cell) {
+    const sourceGeometry = cell?.cell_polygon_geojson || cell?.geometry || cell?.polygon_geojson;
+    const geometry = sourceGeometry?.type === "Feature" ? sourceGeometry.geometry : sourceGeometry;
+    const ring = geometry?.coordinates?.[0] || [];
+    const points = ring.map(([lon, lat]) => [Number(lon), Number(lat)]).filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat));
+    if (!points.length) return null;
+    const candidate = points.reduce((sum, point) => [sum[0] + point[0], sum[1] + point[1]], [0, 0]).map((value) => value / points.length);
+    const minLon = Math.min(...points.map(([lon]) => lon));
+    const maxLon = Math.max(...points.map(([lon]) => lon));
+    const minLat = Math.min(...points.map(([, lat]) => lat));
+    const maxLat = Math.max(...points.map(([, lat]) => lat));
+    const inside = (lon, lat) => {
+      let hit = false;
+      for (let i = 0, j = points.length - 1; i < points.length; j = i += 1) {
+        const [xi, yi] = points[i]; const [xj, yj] = points[j];
+        if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) hit = !hit;
+      }
+      return hit;
+    };
+    if (inside(candidate[0], candidate[1])) return [candidate[1], candidate[0]];
+    for (let row = 1; row < 10; row += 1) for (let col = 1; col < 10; col += 1) {
+      const lon = minLon + ((maxLon - minLon) * col) / 10;
+      const lat = minLat + ((maxLat - minLat) * row) / 10;
+      if (inside(lon, lat)) return [lat, lon];
+    }
+    return [candidate[1], candidate[0]];
+  }
+
   async function runLatestAnalysis() {
     manualRunRef.current = true;
     setPipelineMode("incremental_latest");
@@ -506,6 +535,7 @@ export default function LandIntelligence() {
           {copy("Show whole farm")}
         </button>
       )}
+      {displaySelected && <button type="button" onClick={() => { const point = targetPoint(displaySelected); if (point) setNavigationDestination({ point, label: `Cell ${selectedIndex + 1}`, cellId: displaySelected.grid_cell_id }); }} className="mt-3 inline-flex items-center rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white">Navigate to this cell</button>}
 
       {calculatedReadingsForInterpretation.length > 0 && (
         <div className="mt-4 rounded-[var(--mt-radius-md)] border border-emerald-100 bg-emerald-50/40 p-3">
@@ -620,6 +650,13 @@ export default function LandIntelligence() {
         <span className="inline-block max-w-[120px] truncate rounded-full border border-[var(--mt-leaf)]/30 bg-[var(--mt-leaf-tint)] px-2.5 py-1.5 text-[11px] font-extrabold text-[var(--mt-leaf-deep)] sm:max-w-[180px] sm:px-3 sm:text-[12px]">
           {displayCrop(farm?.crop_name || farm?.crop_code || copy("Crop not configured"), locale)}
         </span>
+        <Link
+          to={`/land/${farmId}/soil-analysis`}
+          className="hidden h-11 items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-4 text-[13px] font-bold text-emerald-800 sm:flex"
+        >
+          <FlaskConical className="h-4 w-4" strokeWidth={2.2} />
+          Soil analysis
+        </Link>
         <button
           type="button"
           onClick={runLatestAnalysis}
@@ -758,6 +795,8 @@ export default function LandIntelligence() {
                 selectedParameter={selectedParameter}
                 onGridCellClick={setSelectedCell}
                 selectedGridCellId={displaySelected?.grid_cell_id}
+                navigationDestination={navigationDestination}
+                onClearNavigation={() => setNavigationDestination(null)}
                 showH3Layer={h3Enabled}
                 userRole={user?.role}
                 localize={copy}

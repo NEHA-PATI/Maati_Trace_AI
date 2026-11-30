@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 from fastapi import Request
 from fastapi.responses import Response
@@ -121,6 +123,8 @@ def _build_target_url(prefix: str, rest_path: str, query_string: bytes) -> str:
             "validate": "/v1/location/validate",
             "location/validate": "/v1/location/validate",
             "location/stats": "/v1/location/stats",
+            "resolve-link": "/v1/location/resolve-link",
+            "location/resolve-link": "/v1/location/resolve-link",
         }
         target_path = location_aliases.get(rest_path, "/v1/location")
     elif prefix == "fpo":
@@ -215,15 +219,25 @@ async def _proxy_request(
         )
 
     client = _get_upstream_client(request)
-    try:
-        upstream_response = await client.request(
-            method=method or request.method,
-            url=target_url,
-            headers=headers,
-            content=body if (method or request.method) != "GET" else None,
-        )
-    except httpx.RequestError as exc:
-        raise GatewayProxyError(f"Failed to reach upstream service: {exc}") from exc
+    request_method = method or request.method
+    request_content = body if request_method != "GET" else None
+    last_error: httpx.RequestError | None = None
+    for attempt in range(3):
+        try:
+            upstream_response = await client.request(
+                method=request_method,
+                url=target_url,
+                headers=headers,
+                content=request_content,
+            )
+            break
+        except httpx.RequestError as exc:
+            last_error = exc
+            if attempt == 2:
+                raise GatewayProxyError(f"Failed to reach upstream service: {exc}") from exc
+            await asyncio.sleep(0.15 * (attempt + 1))
+    else:
+        raise GatewayProxyError(f"Failed to reach upstream service: {last_error}") from last_error
 
     return _response_from_upstream(upstream_response)
 

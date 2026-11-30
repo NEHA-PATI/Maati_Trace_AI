@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { MapContainer, Marker, Polygon, TileLayer, useMap } from "react-leaflet";
 import { Satellite } from "lucide-react";
+import LiveGpsNavigation from "@/features/navigation/LiveGpsNavigation";
 import "leaflet/dist/leaflet.css";
 import {
   interpretLandMetric,
@@ -92,6 +93,8 @@ export default function LandGridMap({
   locked = false,
   localize = (value) => value,
   maxZoom = 19,
+  navigationDestination = null,
+  onClearNavigation,
 }) {
   const [ready, setReady] = useState(false);
   const polygon = normalizeRing(farm?.polygon_geojson);
@@ -132,12 +135,12 @@ export default function LandGridMap({
           </div>
         )}
       </div> */}
-      <div className="overflow-hidden rounded-3xl border border-gray-200 shadow-xl">
+      <div className="aspect-square overflow-hidden rounded-3xl border border-gray-200 shadow-xl md:aspect-auto md:h-[640px]">
         <MapContainer
           center={bounds[0]}
           zoom={17}
           maxZoom={maxZoom}
-          className="h-[640px] w-full"
+          className="h-full w-full"
           scrollWheelZoom={!locked}
           zoomControl
           dragging
@@ -191,6 +194,7 @@ export default function LandGridMap({
             />
           ))}
           {polygon.length >= 3 && <Marker position={toLatLng(polygon)[0]} />}
+          <LiveGpsNavigation destination={navigationDestination} onClear={onClearNavigation} />
           {!ready && <div />}
         </MapContainer>
       </div>

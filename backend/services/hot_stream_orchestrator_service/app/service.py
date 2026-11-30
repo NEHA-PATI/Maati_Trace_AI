@@ -950,6 +950,9 @@ def run_latest_analysis(
             max_cloud_cover=payload.max_cloud_cover,
             force_refresh=payload.force_refresh,
             analysis_mode=getattr(payload, "analysis_mode", "incremental_latest"),
+            dataset_options={
+                "era5_land": {"use_full_window": True},
+            } if payload.max_items_per_dataset > 31 else {},
         )
         # One mandatory environmental-observation stage contains Sentinel-2
         # and all other registered datasets. No source is silently skipped.

@@ -1,4 +1,5 @@
 import { MAP_CONFIG } from "@/lib/mapConfig";
+import { resolveLocationLink } from "@/lib/api/location";
 
 const locationCache = new Map();
 const pendingRequests = new Map();
@@ -72,4 +73,15 @@ export async function resolveFarmLocation(formData) {
     try { return { ...(await geocodeLocation(attempt)), precision: attempt.precision }; } catch (error) { lastError = error; }
   }
   throw lastError || new Error("Location could not be found.");
+}
+
+export async function resolveLocationInput(value) {
+  const { parseLocationInput } = await import("./locationInput");
+  const parsed = parseLocationInput(value);
+  if (!parsed) throw new Error("Enter a Google Maps link, coordinates, or a place name.");
+  if (parsed.latitude !== undefined) return parsed;
+  if (parsed.query && /^https?:\/\/(?:share\.google|maps\.google\.com|(?:www\.)?google\.com)\//i.test(parsed.query)) {
+    return resolveLocationLink(parsed.query);
+  }
+  return { ...(await geocodeLocation({ villageName: parsed.query })), source: "search" };
 }

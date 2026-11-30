@@ -30,7 +30,7 @@ class EnvironmentRefreshRequest(BaseModel):
     start_date: str
     end_date: str
     dataset_keys: list[str] = Field(default_factory=lambda: list(DEFAULT_ENVIRONMENT_DATASETS))
-    max_items_per_dataset: int = Field(default=1, ge=1, le=31)
+    max_items_per_dataset: int = Field(default=1, ge=1, le=365)
     max_cloud_cover: float | None = Field(default=40, ge=0, le=100)
     force_refresh: bool = False
     analysis_mode: str = "manual"

@@ -38,7 +38,7 @@ import {
 import { runLatestAnalysis } from "@/lib/api/hotStream";
 import { getStoredUser } from "@/features/auth/session";
 import FarmBoundaryStep from "@/features/farm-registration/boundary/FarmBoundaryStep";
-import { resolveFarmLocation } from "@/features/farm-registration/boundary/locationGeocoder";
+import { resolveFarmLocation, resolveLocationInput } from "@/features/farm-registration/boundary/locationGeocoder";
 import { calculateBoundarySummary } from "@/features/farm-registration/boundary/boundaryUtils";
 import {
   getFarmerImportedOnboardingRecord,
@@ -109,6 +109,7 @@ export default function FarmRegister() {
   const [, setH3Preview] = useState(null);
   const [validationWarning, setValidationWarning] = useState("");
   const [backendErrorDetail, setBackendErrorDetail] = useState("");
+  const [locationInput, setLocationInput] = useState("");
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
@@ -363,6 +364,20 @@ export default function FarmRegister() {
     }
   }
 
+  async function handleResolveLocationInput() {
+    setLocationResolving(true);
+    setLocationResolutionError("");
+    try {
+      const result = await resolveLocationInput(locationInput);
+      setResolvedMapLocation({ ...result, capturedAt: new Date().toISOString() });
+      setLocationInput("");
+    } catch (error) {
+      setLocationResolutionError(error.message || "Location could not be found.");
+    } finally {
+      setLocationResolving(false);
+    }
+  }
+
   async function handleNextStep() {
     if (step === 0) {
       const resolved = await handleResolveSelectedLocation();
@@ -454,6 +469,11 @@ export default function FarmRegister() {
         village_name: formData.village_name || null,
         polygon: farmGeometry,
         h3_resolution: 12,
+        location_latitude: resolvedMapLocation?.latitude ?? null,
+        location_longitude: resolvedMapLocation?.longitude ?? null,
+        location_accuracy_m: resolvedMapLocation?.accuracy ?? null,
+        location_source: resolvedMapLocation?.source || "mapped",
+        location_captured_at: resolvedMapLocation?.capturedAt || null,
       };
 
       setPipelineStatus("Saving farm record and polygon...");
@@ -765,6 +785,12 @@ export default function FarmRegister() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-3 border-t border-gray-100 pt-4">
+                    <div className="flex w-full flex-col gap-2 sm:flex-row">
+                      <Input placeholder="Paste Google Maps link, coordinates, or place name" value={locationInput} onChange={(e) => setLocationInput(e.target.value)} className={`${inputClass} flex-1`} />
+                      <Button type="button" variant="outline" onClick={handleResolveLocationInput} disabled={locationResolving || !locationInput.trim()} className="h-10 rounded-xl border-blue-200 text-sm font-semibold text-blue-700">
+                        {locationResolving ? "Locating..." : "Use location"}
+                      </Button>
+                    </div>
                     <Button
                       type="button"
                       variant="outline"
@@ -950,6 +976,7 @@ export default function FarmRegister() {
                     geometry={farmGeometry}
                     onGeometryChange={handleBoundaryGeometryChange}
                     resolvedLocation={resolvedMapLocation}
+                    onLocationChange={(location) => setResolvedMapLocation(location)}
                     locationLabel={[
                       formData.village_name,
                       formData.block_name,
