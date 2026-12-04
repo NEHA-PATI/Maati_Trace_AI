@@ -9,6 +9,7 @@ from services.farm_registry_service.app.area_calculator import (
     FarmGeometryError,
     calculate_area_acres,
 )
+from shared.geometry_fingerprint import geometry_fingerprint
 from services.farm_registry_service.app.dependencies import RequestContext
 from services.farm_registry_service.app.errors import (
     FarmRegistryError,
@@ -235,6 +236,12 @@ def register_farm(context: RequestContext, payload: FarmRegisterRequest) -> dict
                 "h3_cell_count": h3_result["cell_count"],
                 "area_acres": area_acres,
                 "bbox": h3_result.get("bbox"),
+                "boundary_hash": geometry_fingerprint(payload.polygon),
+                "location_latitude": payload.location_latitude,
+                "location_longitude": payload.location_longitude,
+                "location_accuracy_m": payload.location_accuracy_m,
+                "location_source": payload.location_source,
+                "location_captured_at": payload.location_captured_at,
             }
         )
     except FarmRegistryRepositoryError as exc:
@@ -309,6 +316,21 @@ def list_farmer_farms_for_requester(context: RequestContext, farmer_id: UUID) ->
     target = profile_client.validate_farmer_internal(farmer_id, context.correlation_id)
     _authorize_target_farmer(actor, target, write=False)
     return repository.list_farms_by_farmer(farmer_id)
+
+
+def set_farm_active_for_requester(context: RequestContext, farm_id: UUID, is_active: bool) -> dict[str, Any]:
+    actor = resolve_actor(context)
+    farm = repository.get_farm_any_status(farm_id)
+    if farm is None:
+        raise FarmRegistryError("FARM_NOT_FOUND", "Farm was not found.", 404)
+    _authorize_farm_read(actor, farm)
+    try:
+        updated = repository.set_farm_active(farm_id, is_active)
+    except FarmRegistryRepositoryError as exc:
+        raise _repository_failure(exc) from exc
+    if updated is None:
+        raise FarmRegistryError("FARM_NOT_FOUND", "Farm was not found.", 404)
+    return updated
 
 
 def get_farmer_summary_for_requester(context: RequestContext, farmer_id: UUID) -> dict[str, Any]:

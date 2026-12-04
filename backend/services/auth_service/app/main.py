@@ -190,6 +190,7 @@ def _auth_response(issued: IssuedSession) -> AuthResponse:
 
 def _set_session_cookies(response: Response, issued: IssuedSession) -> None:
     config = get_auth_config()
+    response.headers["Cache-Control"] = "no-store"
     max_age = config.refresh_token_expire_days * 86400
     response.set_cookie(
         key=config.refresh_cookie_name,
@@ -377,7 +378,7 @@ def admin_fpo_access_requests_endpoint(
     offset: int = Query(default=0, ge=0),
     _principal: dict[str, str] = Depends(require_roles("admin")),
 ):
-    if status_filter not in {None, "pending", "approved", "rejected", "closed"}:
+    if status_filter not in {None, "pending", "approved", "rejected", "closed", "expired_invitation"}:
         raise AuthError("INVALID_STATUS_FILTER", "The status filter is invalid.", 422)
     return get_fpo_access_requests_for_admin(
         status_filter=status_filter,

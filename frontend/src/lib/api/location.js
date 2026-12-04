@@ -57,3 +57,10 @@ export function validateLocation(payload) {
   });
 }
 
+export function resolveLocationLink(url) {
+  return locationClient.request("/v1/location/resolve-link", {
+    method: "POST",
+    body: { url },
+  });
+}
+

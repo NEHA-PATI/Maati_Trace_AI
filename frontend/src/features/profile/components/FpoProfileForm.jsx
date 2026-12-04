@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   useForm,
 } from "react-hook-form";
+import { Link } from "react-router-dom";
 import {
   AlertCircle,
   Building2,
@@ -24,6 +25,7 @@ import {
 } from "@/features/profile/profileMappers";
 import { fpoProfileSchema } from "@/features/profile/profileSchemas";
 import { useProfileLocations } from "@/features/profile/hooks/useProfileLocations";
+import { useTranslation, displayLocationOption } from "@/features/i18n";
 import { ProfileControls } from "@/features/profile/components/ProfileControls";
 import {
   ProfileGrid,
@@ -75,7 +77,9 @@ export function FpoProfileForm({
   saving,
   exporting,
   savedAt,
+  showControls = true,
 }) {
+  const { locale } = useTranslation();
   const [submitError, setSubmitError] =
     useState(null);
 
@@ -141,6 +145,7 @@ export function FpoProfileForm({
         values,
         dirtyFields,
         setupRequired,
+        profile?.profile_version,
       );
 
     if (
@@ -184,11 +189,12 @@ export function FpoProfileForm({
 
   return (
     <form
+      id="fpo-profile-form"
       onSubmit={handleSubmit(onSubmit)}
       className="space-y-5"
     >
       {setupRequired ? (
-        <div className="mt-fade-up flex items-start gap-3 rounded-[1.25rem] border border-amber-200 bg-[color:var(--mt-harvest-soft)] p-4 text-sm leading-6 text-amber-950">
+        <div className="mt-fade-up flex items-start gap-3 rounded-2xl border border-[#EAD9B7] bg-[#FFF8E9] p-4 text-sm leading-6 text-[#5F4A27]">
           <Info className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             This account is not linked to an FPO profile yet. Fill the
@@ -211,12 +217,25 @@ export function FpoProfileForm({
         icon={Building2}
       >
         <ProfileGrid>
+          <ProfileInput label="Legal name" error={errors.legal_name} {...register("legal_name")} />
+          <ProfileInput label="Display name" error={errors.display_name} {...register("display_name")} />
+          <ProfileInput label="Organisation type" error={errors.organisation_type} {...register("organisation_type")} />
           <ProfileInput
             label="FPO name"
             required
             error={errors.fpo_name}
             {...register("fpo_name")}
           />
+          <ProfileInput label="CIN" error={errors.cin} {...register("cin")} />
+          <ProfileInput label="GSTIN" error={errors.gstin} {...register("gstin")} />
+          <ProfileInput label="Website" type="url" error={errors.website_url} {...register("website_url")} />
+          <ProfileInput label="Operating since year" type="number" error={errors.operating_since_year} {...register("operating_since_year")} />
+          <ProfileInput label="Declared area (acres)" type="number" step="0.01" error={errors.declared_area_acres} {...register("declared_area_acres")} />
+          <ProfileInput label="Women members" type="number" error={errors.women_member_count} {...register("women_member_count")} />
+          <ProfileInput label="Small/marginal members" type="number" error={errors.small_marginal_member_count} {...register("small_marginal_member_count")} />
+          <ProfileInput label="Registered address line 1" error={errors.registered_address_line_1} {...register("registered_address_line_1")} />
+          <ProfileInput label="Registered address line 2" error={errors.registered_address_line_2} {...register("registered_address_line_2")} />
+          <ProfileTextarea label="Organisation description" error={errors.organisation_description} {...register("organisation_description")} />
           <ProfileInput
             label="Registration number"
             error={
@@ -235,6 +254,7 @@ export function FpoProfileForm({
               "registration_type",
             )}
           />
+          <ProfileInput label="Registration authority" error={errors.registration_authority} {...register("registration_authority")} />
           <ProfileInput
             type="date"
             label="Date of registration"
@@ -318,6 +338,11 @@ export function FpoProfileForm({
               "contact_email",
             )}
           />
+          <ProfileSelect label="Preferred language" error={errors.preferred_language} {...register("preferred_language")}>
+            <option value="en">English</option>
+            <option value="hi">हिन्दी</option>
+            <option value="or">ଓଡ଼ିଆ</option>
+          </ProfileSelect>
           <ProfileInput
             label="Profile image URL"
             error={
@@ -328,6 +353,17 @@ export function FpoProfileForm({
             )}
           />
         </ProfileGrid>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#CFE2C4] bg-[#EEF6E9] p-4">
+          <div>
+            <p className="font-bold text-[#33492A]">Verification documents</p>
+            <p className="mt-1 text-sm text-[#58734B]">Upload registration evidence and submit it for administrator review.</p>
+          </div>
+          {profile ? (
+            <Link to="/fpo/verification" className="rounded-xl bg-[#4B6B3A] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#33492A]">Manage documents</Link>
+          ) : (
+            <span className="rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#687064]">Available after profile setup</span>
+          )}
+        </div>
       </ProfileSection>
 
       <ProfileSection
@@ -367,8 +403,8 @@ export function FpoProfileForm({
               );
             }}
           >
-            <option value="Odisha">
-              Odisha
+              <option value="Odisha">
+              {displayLocationOption({ state_name: "Odisha" }, "state", locale)}
             </option>
             {states.map((state) => {
               const name =
@@ -383,7 +419,7 @@ export function FpoProfileForm({
                   key={name}
                   value={name}
                 >
-                  {name}
+                  {displayLocationOption(state, "state", locale)}
                 </option>
               );
             })}
@@ -426,7 +462,7 @@ export function FpoProfileForm({
                   key={name}
                   value={name}
                 >
-                  {name}
+                  {displayLocationOption(district, "district", locale)}
                 </option>
               );
             })}
@@ -486,7 +522,7 @@ export function FpoProfileForm({
                   key={code || name}
                   value={code}
                 >
-                  {name}
+                  {displayLocationOption(block, "block", locale)}
                 </option>
               );
             })}
@@ -514,6 +550,7 @@ export function FpoProfileForm({
             error={errors.pincode}
             {...register("pincode")}
           />
+          <ProfileInput label="Postal code" error={errors.postal_code} {...register("postal_code")} />
         </ProfileGrid>
         <ProfileTextarea
           label="Office address"
@@ -615,12 +652,12 @@ export function FpoProfileForm({
         </p>
       </ProfileSection>
 
-      <ProfileControls
+      {showControls ? <ProfileControls
         saving={saving}
         exporting={exporting}
         savedAt={savedAt}
         onExport={onExport}
-      />
+      /> : null}
     </form>
   );
 }

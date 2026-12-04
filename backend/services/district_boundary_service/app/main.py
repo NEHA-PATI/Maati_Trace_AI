@@ -10,6 +10,7 @@ from services.district_boundary_service.app.location_repository import (
     list_districts,
     list_states,
     validate_location,
+    resolve_google_maps_link,
 )
 from services.district_boundary_service.app.schemas import (
     BlockResponse,
@@ -17,6 +18,8 @@ from services.district_boundary_service.app.schemas import (
     LocationValidateRequest,
     LocationValidateResponse,
     ServiceStatsResponse,
+    LocationLinkResolveRequest,
+    LocationLinkResolveResponse,
     StateResponse,
 )
 
@@ -82,6 +85,15 @@ def get_blocks(
         district_name=district_name,
         state_name=state_name,
     )
+
+
+@app.post("/v1/location/resolve-link", response_model=LocationLinkResolveResponse)
+def resolve_link(payload: LocationLinkResolveRequest):
+    try:
+        return resolve_google_maps_link(payload.url)
+    except ValueError as exc:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/v1/location/validate", response_model=LocationValidateResponse)

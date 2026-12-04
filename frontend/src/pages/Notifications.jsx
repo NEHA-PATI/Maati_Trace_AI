@@ -1,10 +1,16 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Bell, AlertTriangle, Info, CheckCircle, ChevronRight,
   Leaf, Droplets, Satellite, MapPin, User
 } from "lucide-react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "@/features/i18n";
+import { getMyFarmerProfile, getFarmerFarms } from "@/lib/api/farmer";
+import { getLatestFarmCalculations } from "@/lib/api/analytics";
+
+void motion;
 
 // Farm map snapshot thumbnail (real satellite/field imagery)
 const FARM_THUMBNAILS = {
@@ -21,7 +27,7 @@ const ALL_NOTIFICATIONS = [
     priority: "high",
     icon: Droplets,
     title: "Moisture Stress Detected",
-    detail: "Farm MF-0042 — Puri Sadar Block. NDMI dropped below 0.2 in 4 H3 cells.",
+    detail: "Farm MF-0042 — Puri Sadar Block. NDMI dropped below 0.2 in 4 map cells.",
     time: "12 min ago",
     farmId: "MF-0042",
     notifType: "fpo",
@@ -53,7 +59,7 @@ const ALL_NOTIFICATIONS = [
     priority: "medium",
     icon: MapPin,
     title: "New Farm Registered",
-    detail: "Farm MF-0089 in Khurda Block — location verified, 14 H3 cells generated.",
+    detail: "Farm MF-0089 in Khurda Block — location verified, 14 map cells generated.",
     time: "3 hrs ago",
     farmId: "MF-0089",
     notifType: "fpo",
@@ -103,17 +109,44 @@ const ALL_NOTIFICATIONS = [
 ];
 
 const PRIORITY_CONFIG = {
-  high:   { dot: "bg-red-400",    ring: "ring-red-100",    badge: "bg-red-50 text-red-600",    bar: "bg-red-300",   label: "Critical" },
-  medium: { dot: "bg-amber-400",  ring: "ring-amber-100",  badge: "bg-amber-50 text-amber-700", bar: "bg-amber-300", label: "Warning" },
-  low:    { dot: "bg-emerald-400",ring: "ring-emerald-100",badge: "bg-emerald-50 text-emerald-700", bar: "bg-emerald-300", label: "Info" },
+  high:   { dot: "bg-red-400",    ring: "ring-red-100",    badge: "bg-red-50 text-red-600",    bar: "bg-red-300",   labelKey: "critical" },
+  medium: { dot: "bg-amber-400",  ring: "ring-amber-100",  badge: "bg-amber-50 text-amber-700", bar: "bg-amber-300", labelKey: "warning" },
+  low:    { dot: "bg-emerald-400",ring: "ring-emerald-100",badge: "bg-emerald-50 text-emerald-700", bar: "bg-emerald-300", labelKey: "info" },
 };
 
 export default function Notifications() {
   const [filter, setFilter] = useState("all");
+  const { t } = useTranslation();
+
+  const analyticsAlerts = useQuery({
+    queryKey: ["farmer-analytics-alerts"],
+    queryFn: async () => {
+      const profile = await getMyFarmerProfile();
+      const farmsPayload = await getFarmerFarms(profile.farmer_id);
+      const farms = Array.isArray(farmsPayload) ? farmsPayload : farmsPayload?.items || farmsPayload?.farms || [];
+      const results = await Promise.all(farms.map(async (farm) => {
+        const calculations = await getLatestFarmCalculations(farm.farm_id, "farm").catch(() => []);
+        return { farm, calculations };
+      }));
+      return results.flatMap(({ farm, calculations }) => calculations.filter((row) => ["critical", "high", "attention", "poor"].includes(String(row.status_label || "").toLowerCase())).map((row) => ({
+        id: `analytics-${farm.farm_id}-${row.prediction_key}`,
+        priority: ["critical", "high"].includes(String(row.status_label || "").toLowerCase()) ? "high" : "medium",
+        icon: row.prediction_key.includes("water") ? Droplets : AlertTriangle,
+        title: `${row.display_name || row.prediction_key} alert`,
+        detail: `${farm.farm_name || "Your farm"} is showing ${String(row.status_label || "needs attention").toLowerCase()} (${Math.round(Number(row.score || 0))}/100).`,
+        time: row.result_date || "Latest analysis",
+        farmId: farm.farm_id,
+        notifType: "farmer",
+      })));
+    },
+    staleTime: 60_000,
+  });
+
+  const notifications = useMemo(() => [...(analyticsAlerts.data || []), ...ALL_NOTIFICATIONS], [analyticsAlerts.data]);
 
   const filtered = filter === "all"
-    ? ALL_NOTIFICATIONS
-    : ALL_NOTIFICATIONS.filter(n => n.priority === filter);
+    ? notifications
+    : notifications.filter(n => n.priority === filter);
 
   return (
     <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-5" style={{ fontFamily: "'Poppins', sans-serif" }}>
@@ -122,22 +155,27 @@ export default function Notifications() {
       <div className="flex flex-col items-start gap-3">
         <div className="w-full text-center">
           <h1 className="text-lg font-semibold text-gray-900 tracking-tight">Notifications</h1>
-          <p className="mt-0.5 whitespace-nowrap text-xs leading-4 text-gray-400">Alerts, predictions and system updates</p>
+          <p className="mt-0.5 whitespace-nowrap text-xs leading-4 text-gray-400">{t("notificationSummary")}</p>
         </div>
-        <div className="flex w-full items-center justify-between gap-1 rounded-xl bg-gray-100 p-1">
+        <div className="flex w-full items-center gap-1 rounded-2xl border border-gray-200/80 bg-gray-100/80 p-1.5" role="tablist" aria-label="Notification priority">
           {["all", "high", "medium", "low"].map(f => (
             <button
               key={f}
+              type="button"
               onClick={() => setFilter(f)}
-              className={`px-3 py-1 rounded-lg text-[11px] font-medium capitalize transition-all ${
+              role="tab"
+              aria-selected={filter === f}
+              className={`relative flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold capitalize transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 ${
                 filter === f
-                  ? "bg-white text-gray-900 shadow-sm"
-                  : "text-gray-400 hover:text-gray-700"
+                  ? "text-gray-900"
+                  : "text-gray-500 hover:bg-white/60 hover:text-gray-800"
               }`}
             >
-              {f}
+              {t(f === "all" ? "all" : PRIORITY_CONFIG[f].labelKey)}
+              {filter === f && <motion.span layoutId="notification-tab" className="absolute inset-0 -z-0 rounded-xl bg-white shadow-sm" transition={{ type: "spring", stiffness: 420, damping: 32 }} />}
+              <span className="relative z-10">{f}</span>
               {f === "high" && (
-                <span className="ml-1 w-1.5 h-1.5 bg-red-400 rounded-full inline-block align-middle" />
+                <span className="relative z-10 h-1.5 w-1.5 rounded-full bg-red-400" />
               )}
             </button>
           ))}
@@ -145,14 +183,15 @@ export default function Notifications() {
       </div>
 
       {/* Notification cards */}
-      <div className="space-y-3">
-        {filtered.map((n, i) => {
+      <AnimatePresence mode="wait">
+        <motion.div key={filter} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }} className="space-y-3" role="tabpanel">
+          {filtered.map((n, i) => {
           const Icon = n.icon;
           const cfg = PRIORITY_CONFIG[n.priority];
           const thumb = n.farmId ? FARM_THUMBNAILS[n.farmId] : null;
           const showFarmerIcon = n.notifType === "fpo";
 
-          return (
+            return (
             <motion.div
               key={n.id}
               initial={{ opacity: 0, y: 12 }}
@@ -178,7 +217,7 @@ export default function Notifications() {
                         <span className="w-1.5 h-1.5 rounded-full bg-red-400 pulse-live flex-shrink-0" />
                       )}
                       <span className={`text-[9px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full ${cfg.badge}`}>
-                        {cfg.label}
+                        {t(cfg.labelKey)}
                       </span>
                     </div>
                   </div>
@@ -224,9 +263,11 @@ export default function Notifications() {
                 </div>
               </div>
             </motion.div>
-          );
-        })}
-      </div>
+            );
+          })}
+          {!filtered.length && <p className="rounded-2xl border border-dashed border-gray-200 bg-white p-8 text-center text-sm text-gray-500">No notifications in this priority.</p>}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

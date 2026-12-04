@@ -1,10 +1,13 @@
 import { motion as Motion } from "framer-motion";
 import {
   BadgeCheck,
+  Check,
+  Copy,
   Building2,
   Clock3,
   UserRound,
 } from "lucide-react";
+import { useState } from "react";
 
 import { GrowthRing } from "@/features/profile/components/GrowthRing";
 
@@ -13,20 +16,28 @@ export function ProfileHeader({
   profile,
   profileType,
   completionPercentage,
+  readinessPercentage,
   onboardingStatus,
 }) {
+  const [copied, setCopied] = useState(false);
   const isFpo = profileType === "fpo";
   const AvatarIcon = isFpo
     ? Building2
     : UserRound;
-  const isCompleted =
-    onboardingStatus === "completed";
+  const effectivePercentage = isFpo && readinessPercentage != null
+    ? readinessPercentage
+    : completionPercentage;
+  const isCompleted = isFpo
+    ? readinessPercentage === 100
+    : onboardingStatus === "completed";
   const StatusIcon = isCompleted
     ? BadgeCheck
     : Clock3;
   const statusLabel = isCompleted
-    ? "Completed"
-    : "Pending";
+    ? "Complete"
+    : isFpo
+      ? "Incomplete"
+      : "Pending";
 
   const title = isFpo
     ? profile?.fpo_name
@@ -40,6 +51,13 @@ export function ProfileHeader({
       || user?.email
     : user?.email;
 
+  const copyPublicId = async () => {
+    if (!profile?.public_fpo_id) return;
+    await navigator.clipboard.writeText(profile.public_fpo_id);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
+
   return (
     <Motion.div
       initial={{ opacity: 0, y: 18 }}
@@ -48,31 +66,31 @@ export function ProfileHeader({
         duration: 0.5,
         ease: [0.16, 1, 0.3, 1],
       }}
-      className="relative overflow-hidden rounded-[2rem] border border-emerald-100 bg-white/70 shadow-[0_18px_50px_rgba(15,23,42,0.06)] backdrop-blur-xl"
+      className="relative overflow-hidden rounded-[1.5rem] border border-[#E3E8DE] bg-white shadow-[0_12px_32px_rgba(43,61,35,0.07)]"
     >
       <div
-        className="absolute inset-0 bg-[radial-gradient(circle_at_15%_20%,rgba(16,185,129,0.12),transparent_45%),radial-gradient(circle_at_85%_80%,rgba(20,184,166,0.1),transparent_45%)]"
+        className="absolute inset-x-0 top-0 h-1 bg-[#7FA66A]"
         aria-hidden="true"
       />
       <div
-        className="mt-drift absolute -right-10 -top-10 h-48 w-48 rounded-full bg-emerald-200/25 blur-3xl"
+        className="absolute right-5 top-5 h-20 w-20 rounded-full bg-[#F0F7EB]"
         aria-hidden="true"
       />
       <div
-        className="absolute -bottom-16 -left-12 h-40 w-40 rounded-full bg-teal-200/20 blur-3xl"
+        className="absolute bottom-0 left-0 h-16 w-16 rounded-full bg-[#F0F7EB]"
         aria-hidden="true"
       />
       <div
-        className="absolute inset-0 opacity-[0.04] [background-image:radial-gradient(#059669_1px,transparent_1px)] [background-size:20px_20px]"
+        className="pointer-events-none absolute inset-0 opacity-0"
         aria-hidden="true"
       />
 
-      <div className="relative p-6">
-        <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-4">
+      <div className="relative p-4 sm:p-4">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-3">
             <div className="relative shrink-0">
               <div
-                className="absolute inset-0 rounded-2xl bg-emerald-400/30 blur-lg"
+                className="absolute inset-0 rounded-2xl bg-[#AFC99F]/35 blur-lg"
                 aria-hidden="true"
               />
               <Motion.div
@@ -84,30 +102,30 @@ export function ProfileHeader({
                   stiffness: 300,
                   damping: 22,
                 }}
-                className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 shadow-[0_8px_24px_rgba(16,185,129,0.35)]"
+                className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-[#4B6B3A] shadow-[0_10px_22px_rgba(75,107,58,0.24)]"
               >
-                <AvatarIcon className="h-8 w-8 text-white" />
+                <AvatarIcon className="h-7 w-7 text-white" />
               </Motion.div>
             </div>
             <div>
-              <p className="mt-font-mono text-[10px] font-semibold uppercase tracking-[0.28em] text-emerald-600">
+              <p className="mt-font-mono text-[10px] font-semibold uppercase tracking-[0.25em] text-[#6E8A5D]">
                 Profile settings
               </p>
-              <h1 className="mt-font-display text-2xl font-semibold leading-tight text-slate-900">
+              <h1 className="mt-font-display mt-0.5 text-[1.75rem] font-semibold leading-tight text-[#1D2117]">
                 {title}
               </h1>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-[#687064]">
                 {subtitle}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 border-t border-[#E3E8DE] pt-4 md:border-t-0 md:pt-0">
             <GrowthRing
-              value={completionPercentage}
+              value={effectivePercentage}
             />
             <div
-              className={`flex items-center gap-2 rounded-2xl border px-4 py-2.5 ${
+              className={`flex min-h-11 items-center gap-2 rounded-2xl border px-4 py-2.5 shadow-sm ${
                 isCompleted
                   ? "border-emerald-100 bg-emerald-50/80"
                   : "border-amber-100 bg-amber-50/80"
@@ -132,6 +150,19 @@ export function ProfileHeader({
             </div>
           </div>
         </div>
+        {isFpo ? (
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#E3E8DE] pt-4 text-xs">
+            <span className="font-semibold uppercase tracking-[0.16em] text-[#8A9A84]">Public FPO ID</span>
+            <span className="rounded-lg bg-[#F5F8F2] px-3 py-2 font-mono font-bold text-[#33492A]">{profile?.public_fpo_id || "Preparing identity"}</span>
+            <button type="button" onClick={copyPublicId} disabled={!profile?.public_fpo_id} className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE8D5] px-3 py-2 font-bold text-[#4B6B3A] hover:bg-[#F5F8F2] disabled:cursor-not-allowed disabled:opacity-50">
+              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? "Copied" : "Copy"}
+            </button>
+            <span className="rounded-full bg-[#EEF6E9] px-3 py-1.5 font-bold text-[#4B6B3A]">{profile?.class_code || "Class pending"}</span>
+            <span className="rounded-full bg-slate-100 px-3 py-1.5 font-bold text-slate-600">{String(profile?.lifecycle_status || "ONBOARDING").replaceAll("_", " ")}</span>
+            <span className="rounded-full bg-amber-50 px-3 py-1.5 font-bold text-amber-700">Readiness {readinessPercentage ?? profile?.verification_readiness_percentage ?? 0}%</span>
+          </div>
+        ) : null}
       </div>
     </Motion.div>
   );

@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 from shapely.geometry import shape
 
 from services.farm_registry_service.app.area_calculator import calculate_area_acres, validate_farm_polygon
+from shared.geometry_fingerprint import geometry_fingerprint
 from services.farm_registry_service.app.external_clients import (
     create_h3_preview,
     validate_location,
@@ -34,7 +35,10 @@ from services.hot_stream_orchestrator_service.app.repository import (
     complete_pipeline_job,
     fail_pipeline_job,
     get_existing_scene_analysis_summary,
+    get_sentinel2_history_summary,
     get_or_create_active_latest_analysis_job,
+    create_analysis_run,
+    finish_analysis_run,
 )
 
 
@@ -62,6 +66,15 @@ def _make_tiny_bbox_from_farm_bbox(
         center_lon + half,
         center_lat + half,
     ]
+
+
+def _environment_refresh_start_date(payload: Any) -> str:
+    """Limit repeat source acquisition without shrinking history calculation."""
+    if getattr(payload, "analysis_mode", "incremental_latest") == "bootstrap":
+        return payload.start_date
+    requested_start = date.fromisoformat(payload.start_date)
+    requested_end = date.fromisoformat(payload.end_date)
+    return max(requested_start, requested_end - timedelta(days=120)).isoformat()
 
 
 def _normalize_bbox(raw_bbox: Any) -> list[float] | None:
@@ -182,20 +195,40 @@ def ensure_farm_analysis_ready(farm_id: UUID) -> dict[str, Any]:
     h3_resolution = int(farm.get("h3_resolution") or 12)
     correlation_id = str(uuid4())
 
-    try:
-        preview = create_h3_preview(
-            polygon=polygon,
-            resolution=h3_resolution,
-            correlation_id=correlation_id,
-        )
-    except FarmRegistryError as exc:
-        raise HotStreamOrchestratorError(
-            f"H3 preview failed: {exc}",
-            code="H3_PREVIEW_ERROR",
-            status_code=422,
-        ) from exc
-    h3_cells = preview.get("h3_cells_bigint") or []
-    h3_cell_count = int(preview.get("cell_count") or len(h3_cells) or 0)
+    current_boundary_hash = geometry_fingerprint(polygon)
+    cached_cells = _static_h3_cells(farm)
+    cache_is_valid = (
+        bool(cached_cells)
+        and str(farm.get("boundary_hash") or "") == current_boundary_hash
+        and int(farm.get("h3_resolution") or 0) == h3_resolution
+        and int(farm.get("h3_cell_count") or 0) == len(cached_cells)
+    )
+
+    if cache_is_valid:
+        h3_cells = cached_cells
+        h3_cell_count = len(cached_cells)
+        preview = {
+            "resolution": h3_resolution,
+            "h3_cells_bigint": h3_cells,
+            "cell_count": h3_cell_count,
+            "bbox": bbox,
+            "cached": True,
+        }
+    else:
+        try:
+            preview = create_h3_preview(
+                polygon=polygon,
+                resolution=h3_resolution,
+                correlation_id=correlation_id,
+            )
+        except FarmRegistryError as exc:
+            raise HotStreamOrchestratorError(
+                f"H3 preview failed: {exc}",
+                code="H3_PREVIEW_ERROR",
+                status_code=422,
+            ) from exc
+        h3_cells = preview.get("h3_cells_bigint") or []
+        h3_cell_count = int(preview.get("cell_count") or len(h3_cells) or 0)
 
     if h3_cells or h3_cell_count:
         if not farm.get("h3_cells") or int(farm.get("h3_cell_count") or 0) != int(h3_cell_count):
@@ -233,6 +266,7 @@ def ensure_farm_analysis_ready(farm_id: UUID) -> dict[str, Any]:
         h3_cell_count=h3_cell_count if h3_cells else None,
         area_acres=area_acres if area_acres is not None else None,
         bbox=bbox,
+        boundary_hash=current_boundary_hash,
     )
 
     if updated is not None:
@@ -597,6 +631,103 @@ def materialize_farm_analysis(
         raise
 
 
+def ensure_sentinel2_history_for_intelligence(
+    farm_id: UUID,
+    payload: Any,
+) -> dict[str, Any]:
+    """Ensure enough Sentinel-2 dates exist for growth/anomaly formulas.
+
+    Latest scene processing is enough for current-condition cards and grid
+    rendering, but growth and anomaly formulas need a small optical time
+    series. This stage is intentionally non-blocking: if no acceptable history
+    can be found, the master analysis continues and the intelligence layer
+    persists explicit "not enough history" reasons.
+    """
+
+    min_dates = int(getattr(payload, "sentinel2_history_min_dates", 3) or 0)
+    start = date.fromisoformat(payload.start_date)
+    end = date.fromisoformat(payload.end_date)
+    before = get_sentinel2_history_summary(
+        farm_id,
+        start_date=start,
+        end_date=end,
+    )
+    if min_dates <= 0:
+        return {
+            "status": "skipped",
+            "reason": "Sentinel-2 history requirement disabled for this request.",
+            "required_observation_dates": min_dates,
+            "before": before,
+            "after": before,
+        }
+    if before["valid_observation_dates"] >= min_dates:
+        return {
+            "status": "cached",
+            "reason": "Enough Sentinel-2 history already exists.",
+            "required_observation_dates": min_dates,
+            "before": before,
+            "after": before,
+        }
+
+    try:
+        from services.hot_stream_orchestrator_service.app.history_backfill import (
+            backfill_sentinel2_history,
+        )
+        from services.hot_stream_orchestrator_service.app.schemas import (
+            Sentinel2HistoryBackfillRequest,
+        )
+
+        backfill = backfill_sentinel2_history(
+            farm_id,
+            Sentinel2HistoryBackfillRequest(
+                start_date=payload.start_date,
+                end_date=payload.end_date,
+                max_cloud_cover=payload.max_cloud_cover,
+                max_scenes=int(getattr(payload, "sentinel2_history_max_scenes", 20) or 20),
+                provider=payload.provider,
+                collection_id=payload.collection_id,
+                force_refresh=payload.force_refresh,
+            ),
+        )
+    except Exception as exc:
+        return {
+            "status": "completed_with_warnings",
+            "reason": "Sentinel-2 history backfill could not complete; continuing latest analysis.",
+            "required_observation_dates": min_dates,
+            "before": before,
+            "after": before,
+            "warning": str(exc),
+        }
+
+    after = get_sentinel2_history_summary(
+        farm_id,
+        start_date=start,
+        end_date=end,
+    )
+    if after["valid_observation_dates"] < min_dates:
+        status = "completed_with_warnings"
+        reason = "Sentinel-2 history is still below the minimum required observation dates."
+    else:
+        status = "succeeded"
+        reason = "Sentinel-2 history is ready for temporal crop intelligence."
+
+    return {
+        "status": status,
+        "reason": reason,
+        "required_observation_dates": min_dates,
+        "before": before,
+        "after": after,
+        "backfill": {
+            "status": backfill.get("status"),
+            "scenes_found": backfill.get("scenes_found"),
+            "processed": backfill.get("processed"),
+            "cached": backfill.get("cached"),
+            "failed": backfill.get("failed"),
+            "pipeline_job_id": str(backfill.get("pipeline_job_id")) if backfill.get("pipeline_job_id") else None,
+        },
+    }
+
+
 def _latest_analysis_stage_details(name: str, result: Any) -> dict[str, Any]:
     """Keep master-job metadata small and JSON serialisable."""
 
@@ -620,12 +751,27 @@ def _latest_analysis_stage_details(name: str, result: Any) -> dict[str, Any]:
                     "parquet_rows_written": row.get("parquet_rows_written", 0),
                     "reason_type": row.get("reason_type"),
                     "reason_code": row.get("reason_code"),
+                    "start_date": row.get("start_date"),
+                    "end_date": row.get("end_date"),
+                    "started_at": row.get("started_at"),
+                    "finished_at": row.get("finished_at"),
+                    "duration_seconds": row.get("duration_seconds"),
                     "accepted_source_item": row.get("accepted_source_item"),
                     "candidate_rejections": row.get("candidate_rejections") or [],
                     "message": row.get("message"),
                 }
                 for row in (result.get("datasets") or [])
             ],
+        }
+    if name == "sentinel2_history_backfill":
+        return {
+            "status": result.get("status"),
+            "reason": result.get("reason"),
+            "required_observation_dates": result.get("required_observation_dates"),
+            "before": result.get("before") or {},
+            "after": result.get("after") or {},
+            "backfill": result.get("backfill") or {},
+            "warning": result.get("warning"),
         }
     if name in {"grid", "grid_context"}:
         return {
@@ -689,6 +835,7 @@ def run_latest_analysis(
             farm_id=farm_id,
             metadata={
                 "request": payload.model_dump() if hasattr(payload, "model_dump") else {},
+                "analysis_mode": getattr(payload, "analysis_mode", "incremental_latest"),
                 "analysis_status": "queued",
             },
         )
@@ -702,8 +849,16 @@ def run_latest_analysis(
         job_id = job["job_id"]
 
     job_id = str(job_id)
+    analysis_run = create_analysis_run(
+        farm_id,
+        pipeline_job_id=job_id,
+        run_mode=getattr(payload, "analysis_mode", "incremental_latest"),
+        requested_start_date=getattr(payload, "start_date", None),
+        requested_end_date=getattr(payload, "end_date", None),
+    )
     stages: list[dict[str, Any]] = []
     request_metadata = payload.model_dump() if hasattr(payload, "model_dump") else {}
+    request_metadata.setdefault("analysis_mode", getattr(payload, "analysis_mode", "incremental_latest"))
 
     def checkpoint(name: str, status: str, result: Any = None, error: Exception | None = None) -> None:
         row: dict[str, Any] = {
@@ -788,12 +943,16 @@ def run_latest_analysis(
         run_required("farm_ready", lambda: ensure_farm_analysis_ready(farm_id))
 
         environment_payload = EnvironmentRefreshRequest(
-            start_date=payload.start_date,
+            start_date=_environment_refresh_start_date(payload),
             end_date=payload.end_date,
             dataset_keys=list(DEFAULT_ENVIRONMENT_DATASETS),
             max_items_per_dataset=payload.max_items_per_dataset,
             max_cloud_cover=payload.max_cloud_cover,
             force_refresh=payload.force_refresh,
+            analysis_mode=getattr(payload, "analysis_mode", "incremental_latest"),
+            dataset_options={
+                "era5_land": {"use_full_window": True},
+            } if payload.max_items_per_dataset > 31 else {},
         )
         # One mandatory environmental-observation stage contains Sentinel-2
         # and all other registered datasets. No source is silently skipped.
@@ -804,6 +963,10 @@ def run_latest_analysis(
                 environment_payload,
                 progress_callback=update_environment_progress,
             ),
+        )
+        run_required(
+            "sentinel2_history_backfill",
+            lambda: ensure_sentinel2_history_for_intelligence(farm_id, payload),
         )
         run_required("trends", lambda: materialize_trends_for_farm(farm_id))
 
@@ -832,6 +995,10 @@ def run_latest_analysis(
         except Exception as exc:
             checkpoint("grid_context", "completed_with_warnings", error=exc)
 
+        # Grid materialization updates the job stage to ``grid_context``.
+        # Explicitly checkpoint the next stage before entering the feature
+        # engine so status polling reflects the work that is actually running.
+        checkpoint("intelligence", "running")
         try:
             intelligence = materialize_intelligence(
                 farm_id,
@@ -849,6 +1016,7 @@ def run_latest_analysis(
                 error_message=str(exc),
                 metadata={"request": request_metadata, "stages": stages},
             )
+            finish_analysis_run(job_id, status="failed", metadata={"stages": stages})
             return {
                 "farm_id": str(farm_id),
                 "job_id": job_id,
@@ -863,6 +1031,7 @@ def run_latest_analysis(
                 error_message=str(exc),
                 metadata={"request": request_metadata, "stages": stages},
             )
+            finish_analysis_run(job_id, status="failed", metadata={"stages": stages})
             return {
                 "farm_id": str(farm_id),
                 "job_id": job_id,
@@ -877,6 +1046,7 @@ def run_latest_analysis(
             and row["name"] in {
                 "farm_ready",
                 "environment_datasets",
+                "sentinel2_history_backfill",
                 "trends",
                 "grid_context",
                 "intelligence",
@@ -899,6 +1069,20 @@ def run_latest_analysis(
                 "analysis_status": final_status,
             },
         )
+        latest_result_date = None
+        try:
+            latest_result_date = str(
+                ((intelligence.get("calculation_processing") or {}).get("latest_result_date"))
+                or ""
+            ) or None
+        except Exception:
+            latest_result_date = None
+        finish_analysis_run(
+            job_id,
+            status=final_status,
+            result_date=latest_result_date,
+            metadata={"stages": stages, "analysis_status": final_status},
+        )
         return {
             "farm_id": str(farm_id),
             "job_id": job_id,
@@ -911,6 +1095,11 @@ def run_latest_analysis(
             error_code=getattr(exc, "code", "LATEST_ANALYSIS_FAILED"),
             error_message=str(exc),
             metadata={"request": request_metadata, "stages": stages},
+        )
+        finish_analysis_run(
+            job_id,
+            status="failed",
+            metadata={"request": request_metadata, "stages": stages, "error": str(exc)},
         )
         return {
             "farm_id": str(farm_id),

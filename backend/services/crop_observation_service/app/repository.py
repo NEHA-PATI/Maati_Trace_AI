@@ -30,7 +30,14 @@ def _run_one(query, params: dict[str, Any]) -> dict[str, Any] | None:
 def _run_write(query, params: dict[str, Any]) -> dict[str, Any] | None:
     try:
         with engine.begin() as conn:
-            rows = conn.execute(text(query), params).mappings().all()
+            result = conn.execute(text(query), params)
+            # Not every UPDATE/DELETE used by the admin media workflow has a
+            # RETURNING clause. Calling .mappings() on such a result raises
+            # "This result object does not return rows" and turns a successful
+            # save into a 500 response.
+            if not result.returns_rows:
+                return None
+            rows = result.mappings().all()
             return dict(rows[0]) if rows else None
     except SQLAlchemyError as exc:
         raise CropObservationRepositoryError(str(exc)) from exc
@@ -1273,6 +1280,24 @@ def get_system_media_asset(asset_id: UUID) -> dict[str, Any] | None:
     )
 
 
+def get_system_media_asset_by_object_key(*, bucket_name: str, object_key: str) -> dict[str, Any] | None:
+    """Return an existing ready asset for an idempotent stored object."""
+    return _run_one(
+        """
+        SELECT
+            asset_id, asset_type, crop_id, stage_id, bucket_name, object_key,
+            mime_type, byte_size, locale, duration_seconds, storage_backend,
+            original_filename, is_active, upload_status, checksum_sha256,
+            created_by_user_id, upload_expires_at, created_at, updated_at
+        FROM crop_observation.system_media_assets
+        WHERE bucket_name = :bucket_name
+          AND object_key = :object_key
+          AND upload_status = 'READY';
+        """,
+        {"bucket_name": bucket_name, "object_key": object_key},
+    )
+
+
 def create_system_media_asset(
     *,
     asset_type: str,
@@ -1357,7 +1382,7 @@ def get_stage_image(stage_id: UUID) -> dict[str, Any] | None:
 
 
 def get_stage_instruction_audio(stage_id: UUID, *, locale: str) -> dict[str, Any] | None:
-    return _run_one(
+    direct = _run_one(
         """
         SELECT asset_id, mime_type, duration_seconds
         FROM crop_observation.system_media_assets
@@ -1366,6 +1391,73 @@ def get_stage_instruction_audio(stage_id: UUID, *, locale: str) -> dict[str, Any
           AND locale = :locale
           AND is_active = true
         ORDER BY created_at DESC
+        LIMIT 1;
+        """,
+        {"stage_id": stage_id, "locale": locale},
+    )
+    if direct:
+        return direct
+
+    # Configuration versions clone stages with new UUIDs. Media generated on
+    # the admin draft must still be playable by farmer crop cycles pointing
+    # at the published version. Resolve the asset by the stable crop/stage
+    # code/locale identity as a fallback.
+    direct = _run_one(
+        """
+        SELECT
+            candidate.asset_id, candidate.mime_type, candidate.duration_seconds,
+            candidate.storage_backend, candidate.object_key
+        FROM crop_observation.crop_stages current_stage
+        JOIN crop_observation.crop_config_versions current_config
+          ON current_config.config_version_id = current_stage.config_version_id
+        JOIN crop_observation.crop_stages candidate_stage
+          ON candidate_stage.stage_code = current_stage.stage_code
+        JOIN crop_observation.crop_config_versions candidate_config
+          ON candidate_config.config_version_id = candidate_stage.config_version_id
+         AND candidate_config.crop_id = current_config.crop_id
+        JOIN crop_observation.system_media_bindings binding
+          ON binding.target_type = 'STAGE'
+         AND binding.target_id = candidate_stage.stage_id
+         AND binding.asset_role = 'INSTRUCTION_AUDIO'
+         AND binding.locale = :locale
+         AND binding.is_active = true
+        JOIN crop_observation.system_media_assets candidate
+          ON candidate.asset_id = binding.asset_id
+         AND candidate.upload_status = 'READY'
+         AND candidate.is_active = true
+        WHERE current_stage.stage_id = :stage_id
+        ORDER BY candidate_config.status = 'PUBLISHED' DESC,
+                 candidate.created_at DESC
+        LIMIT 1;
+        """,
+        {"stage_id": stage_id, "locale": locale},
+    )
+    if direct:
+        return direct
+    return _run_one(
+        """
+        SELECT candidate.asset_id, candidate.mime_type, candidate.duration_seconds,
+               candidate.storage_backend, candidate.object_key
+        FROM crop_observation.crop_stages current_stage
+        JOIN crop_observation.crop_config_versions current_config
+          ON current_config.config_version_id = current_stage.config_version_id
+        JOIN crop_observation.crop_stages candidate_stage
+          ON candidate_stage.stage_code = current_stage.stage_code
+        JOIN crop_observation.crop_config_versions candidate_config
+          ON candidate_config.config_version_id = candidate_stage.config_version_id
+         AND candidate_config.crop_id = current_config.crop_id
+        JOIN crop_observation.system_media_bindings binding
+          ON binding.target_type = 'STAGE'
+         AND binding.target_id = candidate_stage.stage_id
+         AND binding.asset_role = 'INSTRUCTION_AUDIO'
+         AND binding.locale = :locale
+         AND binding.is_active = true
+        JOIN crop_observation.system_media_assets candidate
+          ON candidate.asset_id = binding.asset_id
+         AND candidate.upload_status = 'READY'
+         AND candidate.is_active = true
+        WHERE current_stage.stage_id = :stage_id
+        ORDER BY candidate_config.status = 'PUBLISHED' DESC, candidate.created_at DESC
         LIMIT 1;
         """,
         {"stage_id": stage_id, "locale": locale},
@@ -1643,6 +1735,8 @@ def create_system_media_asset(
             :original_filename, :upload_status, :created_by_user_id, :is_active,
             :upload_expires_at
         )
+        ON CONFLICT (bucket_name, object_key)
+        DO UPDATE SET updated_at = now()
         RETURNING
             asset_id, asset_type, crop_id, stage_id, bucket_name, object_key,
             mime_type, byte_size, locale, duration_seconds, storage_backend,
@@ -1896,7 +1990,7 @@ def get_stage_instruction_audio(stage_id: UUID, *, locale: str) -> dict[str, Any
     )
     if bound:
         return bound
-    return _run_one(
+    direct = _run_one(
         """
         SELECT asset_id, mime_type, duration_seconds, storage_backend, object_key
         FROM crop_observation.system_media_assets
@@ -1906,6 +2000,36 @@ def get_stage_instruction_audio(stage_id: UUID, *, locale: str) -> dict[str, Any
           AND is_active = true
           AND upload_status = 'READY'
         ORDER BY created_at DESC LIMIT 1;
+        """,
+        {"stage_id": stage_id, "locale": locale},
+    )
+    if direct:
+        return direct
+    return _run_one(
+        """
+        SELECT candidate.asset_id, candidate.mime_type, candidate.duration_seconds,
+               candidate.storage_backend, candidate.object_key
+        FROM crop_observation.crop_stages current_stage
+        JOIN crop_observation.crop_config_versions current_config
+          ON current_config.config_version_id = current_stage.config_version_id
+        JOIN crop_observation.crop_stages candidate_stage
+          ON candidate_stage.stage_code = current_stage.stage_code
+        JOIN crop_observation.crop_config_versions candidate_config
+          ON candidate_config.config_version_id = candidate_stage.config_version_id
+         AND candidate_config.crop_id = current_config.crop_id
+        JOIN crop_observation.system_media_bindings binding
+          ON binding.target_type = 'STAGE'
+         AND binding.target_id = candidate_stage.stage_id
+         AND binding.asset_role = 'INSTRUCTION_AUDIO'
+         AND binding.locale = :locale
+         AND binding.is_active = true
+        JOIN crop_observation.system_media_assets candidate
+          ON candidate.asset_id = binding.asset_id
+         AND candidate.upload_status = 'READY'
+         AND candidate.is_active = true
+        WHERE current_stage.stage_id = :stage_id
+        ORDER BY candidate_config.status = 'PUBLISHED' DESC, candidate.created_at DESC
+        LIMIT 1;
         """,
         {"stage_id": stage_id, "locale": locale},
     )

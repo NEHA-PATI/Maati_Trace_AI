@@ -26,6 +26,14 @@ export function getFarmsByFarmer(farmerId) {
   return farmRegistryClient.request(`/v1/farmers/${farmerId}/farms`);
 }
 
+export function deleteFarm(farmId) {
+  return farmRegistryClient.request(`/v1/farms/${farmId}`, { method: "DELETE" });
+}
+
+export function restoreFarm(farmId) {
+  return farmRegistryClient.request(`/v1/farms/${farmId}/restore`, { method: "PATCH" });
+}
+
 export function previewH3(payload) {
   return boundaryIndexClient.request("/v1/h3/preview", {
     method: "POST",

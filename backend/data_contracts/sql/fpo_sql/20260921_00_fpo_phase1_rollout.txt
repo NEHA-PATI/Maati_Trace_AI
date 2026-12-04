@@ -1,0 +1,46 @@
+MaatiTrace FPO phase 1 SQL index
+
+Apply in this order on the live schema:
+
+1. 20260921_01_fpo_signup_account_type.sql
+2. 20260921_02_fpo_organization_foundation.sql
+3. 20260921_03_fpo_provisioning_constraints.sql
+4. 20260921_04_fpo_verification_workflow.sql
+5. 20260921_05_fpo_org_profile_link.sql
+6. 20260921_06_fpo_farmer_relationships.sql
+7. 20260921_07_fpo_feature_entitlements.sql
+8. 20260921_08_fpo_stabilization_audit.sql
+9. 20260921_09_fpo_operational_alerts_reports.sql
+10. 20260921_10_fpo_profile_expansion.sql
+11. 20260921_11_fpo_portfolio_read_models.sql
+12. 20260921_12_fpo_provisioning_recovery.sql
+
+13. 20260922_13_fpo_class_a_hardening.sql
+14. 20260922_14_fpo_plan_version_2.sql
+15. 20260922_15_fpo_documents_consent_lifecycle.sql
+16. 20260922_16_fpo_document_scan_queue.sql
+17. 20260922_17_fpo_class_a_closure.sql
+18. 20260922_18_fpo_plan_assignment_reconciliation.sql
+19. 20260923_19_fpo_class_b_foundation_bulk.sql
+20. 20260923_20_fpo_class_b_activation_gate.sql
+21. 20260923_21_fpo_class_b_portfolio_organization.sql
+22. 20260923_22_fpo_class_b_portfolio_activation_gate.sql
+23. 20260924_23_fpo_class_b_monitoring_advisories.sql
+
+24. 20260925_24_fpo_class_b_inputs_forecasts_reports.sql
+
+25. 20260925_25_fpo_class_b_release_governance.sql
+26. 20260926_36_fpo_bulk_commit_staging.sql
+
+Class B v3 remains DRAFT until the B8 activation gates pass. The repository
+consumer is: python -m services.fpo_management_service.worker
+
+Run with the working directory set to backend. The API process is:
+uvicorn services.fpo_management_service.app.main:app --port 8016
+
+Before applying:
+pg_dump --schema-only --no-owner --no-privileges --file maatitrace_schema_before_fpo.sql $DATABASE_URL
+
+After applying, verify:
+SELECT status, count(*) FROM auth_outbox_events GROUP BY status;
+SELECT count(*) FROM fpo_organizations;

@@ -9,8 +9,11 @@ import {
 import { logger } from "@/shared/logging/logger";
 import { ApiError } from "@/shared/api/ApiError";
 import { serviceBaseUrl, servicePath } from "@/shared/api/serviceUrls";
+import { getActiveLocale } from "@/features/language";
 
 let refreshPromise = null;
+let refreshController = null;
+let refreshGeneration = 0;
 
 function joinUrl(base, path) {
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
@@ -74,6 +77,7 @@ function buildHeaders({ headers, authMode, csrf, requestCorrelationId, body }) {
   result.set("Accept", "application/json");
   result.set("X-Device-ID", getDeviceId());
   result.set("X-Correlation-ID", requestCorrelationId);
+  result.set("Accept-Language", getActiveLocale());
 
   if (body !== undefined && body !== null && !(body instanceof FormData) && !result.has("Content-Type")) {
     result.set("Content-Type", "application/json");
@@ -104,6 +108,7 @@ async function execute(path, options = {}) {
     retryOnAuth = authMode === "required",
     _retried = false,
     serviceName = "auth",
+    responseType = "json",
   } = options;
 
   if (authMode === "required" && !_retried && !isAccessTokenFresh()) {
@@ -115,7 +120,13 @@ async function execute(path, options = {}) {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   const startedAt = performance.now();
-  const url = joinUrl(serviceBaseUrl(serviceName), servicePath(path));
+  // In local development Vite serves the UI on :5173 while the API gateway
+  // listens on :8000. Use the configured gateway origin instead of silently
+  // sending /api requests back to the Vite dev server.
+  const url = new URL(
+    servicePath(path),
+    serviceBaseUrl(),
+  ).toString();
 
   const loggedPath = safePathForLog(path);
   logger.debug("api_request_started", { serviceName, method, path: loggedPath, authMode, correlationId: requestCorrelationId });
@@ -129,7 +140,7 @@ async function execute(path, options = {}) {
       signal: signal || controller.signal,
     });
 
-    const payload = await readPayload(response);
+    const payload = responseType === "blob" ? await response.blob() : await readPayload(response);
     const responseCorrelationId = response.headers.get("x-correlation-id") || requestCorrelationId;
 
     logger.info("api_request_completed", {
@@ -174,8 +185,22 @@ async function execute(path, options = {}) {
   }
 }
 
-async function performRefresh() {
+async function performRefresh({ timeoutMs = environment.requestTimeoutMs } = {}) {
+  const generation = refreshGeneration;
   const requestCorrelationId = correlationId();
+  const csrfToken = getCookie(environment.csrfCookieName);
+
+  // A guest browser has no refresh cookie or CSRF cookie yet. Avoid sending
+  // an invalid refresh request that the API correctly rejects with 403.
+  if (!csrfToken) {
+    clearSession();
+    throw new ApiError("No refresh session is available.", {
+      status: 401,
+      code: "REFRESH_REQUIRED",
+      correlationId: requestCorrelationId,
+    });
+  }
+
   const headers = buildHeaders({
     headers: {},
     authMode: "public",
@@ -184,7 +209,8 @@ async function performRefresh() {
     body: null,
   });
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), environment.requestTimeoutMs);
+  refreshController = controller;
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(joinUrl(serviceBaseUrl("auth"), servicePath("/v1/auth/refresh")), {
@@ -198,6 +224,14 @@ async function performRefresh() {
       clearSession();
       throw toApiError(response, payload, response.headers.get("x-correlation-id") || requestCorrelationId);
     }
+    // Logout may have started while this request was in flight. Do not let a
+    // late refresh response recreate the session after logout.
+    if (generation !== refreshGeneration) {
+      throw new ApiError("Session refresh was cancelled.", {
+        code: "REFRESH_CANCELLED",
+        correlationId: requestCorrelationId,
+      });
+    }
     setSession(payload);
     logger.info("auth_refresh_succeeded", {
       status: response.status,
@@ -205,7 +239,7 @@ async function performRefresh() {
     });
     return payload;
   } catch (error) {
-    clearSession();
+    if (generation === refreshGeneration) clearSession();
     logger.warn("auth_refresh_failed", {
       code: error?.code,
       status: error?.status,
@@ -218,16 +252,23 @@ async function performRefresh() {
     });
   } finally {
     window.clearTimeout(timer);
+    if (refreshController === controller) refreshController = null;
   }
 }
 
-export function refreshAccessSession() {
+export function refreshAccessSession(options = {}) {
   if (!refreshPromise) {
-    refreshPromise = performRefresh().finally(() => {
+    refreshPromise = performRefresh(options).finally(() => {
       refreshPromise = null;
     });
   }
   return refreshPromise;
+}
+
+export function cancelRefreshAccessSession() {
+  refreshGeneration += 1;
+  refreshController?.abort();
+  refreshController = null;
 }
 
 export const apiClient = Object.freeze({ request: execute });

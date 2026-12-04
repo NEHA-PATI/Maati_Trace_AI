@@ -41,12 +41,12 @@ const METRICS = {
   },
   growth_anomaly: {
     displayName: "Growth Anomaly",
-    signalMeaning: "How unusual the current crop growth is compared with its recent history, nearby H3 cells, and expected trajectory.",
+    signalMeaning: "How unusual the current crop growth is compared with its recent history, nearby grid cells, and expected trajectory.",
     ranges: { risk: RISK_RANGES },
   },
   heat_stress: {
     displayName: "Heat Stress Risk",
-    signalMeaning: "Evidence of heat load on the crop from H3-level thermal observations and atmospheric demand.",
+    signalMeaning: "Evidence of heat load on the crop from mapped thermal observations and atmospheric demand.",
     ranges: { risk: RISK_RANGES },
   },
   waterlogging_risk: {

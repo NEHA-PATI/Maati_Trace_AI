@@ -1,3 +1,7 @@
+from urllib.parse import urlparse
+import re
+
+import httpx
 from sqlalchemy import text
 
 from shared.db.postgres import engine
@@ -91,6 +95,41 @@ def get_service_stats() -> dict:
         row = conn.execute(query).mappings().one()
 
     return dict(row)
+
+
+def resolve_google_maps_link(url: str) -> dict:
+    parsed = urlparse(url.strip())
+    allowed = {"share.google", "maps.google.com", "www.google.com", "google.com"}
+    if parsed.scheme not in {"http", "https"} or parsed.hostname not in allowed:
+        raise ValueError("Only Google Maps links are supported.")
+
+    try:
+        with httpx.Client(follow_redirects=True, timeout=5.0, headers={"User-Agent": "MaatiTrace location resolver/1.0"}) as client:
+            response = client.get(url)
+            response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise ValueError("The Google Maps link could not be opened.") from exc
+
+    final_url = str(response.url)
+    final_host = urlparse(final_url).hostname
+    if final_host not in allowed:
+        raise ValueError("The link did not redirect to Google Maps.")
+
+    candidates = [final_url, response.text[:500000]]
+    patterns = [
+        re.compile(r"@(-?\d+(?:\.\d+)?),(-?\d+)"),
+        re.compile(r"!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)"),
+        re.compile(r"[?&](?:q|ll|query)=(-?\d+(?:\.\d+)?)[,%20]+(-?\d+(?:\.\d+)?)"),
+    ]
+    for candidate in candidates:
+        for pattern in patterns:
+            match = pattern.search(candidate)
+            if not match:
+                continue
+            latitude, longitude = float(match.group(1)), float(match.group(2))
+            if -90 <= latitude <= 90 and -180 <= longitude <= 180:
+                return {"latitude": latitude, "longitude": longitude, "source": "google_maps", "address": f"{latitude}, {longitude}"}
+    raise ValueError("No coordinates were found in the Google Maps link.")
 
 
 def validate_location(

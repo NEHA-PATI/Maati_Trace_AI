@@ -7,10 +7,10 @@ import { profileLocationApi } from "@/features/profile/api/profileLocationApi";
 
 function optionName(item) {
   return (
-    item?.name
-    || item?.state_name
-    || item?.district_name
+    item?.district_name
     || item?.block_name
+    || item?.state_name
+    || item?.name
     || String(item || "")
   );
 }
@@ -18,6 +18,7 @@ function optionName(item) {
 export function useProfileLocations({
   stateName = "Odisha",
   districtName = "",
+  enabled = true,
 } = {}) {
   const [states, setStates] =
     useState([]);
@@ -36,6 +37,13 @@ export function useProfileLocations({
 
   useEffect(() => {
     let active = true;
+
+    if (!enabled) {
+      setStates([]);
+      return () => {
+        active = false;
+      };
+    }
 
     setLoading((current) => ({
       ...current,
@@ -66,10 +74,18 @@ export function useProfileLocations({
     return () => {
       active = false;
     };
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     let active = true;
+
+    if (!enabled || !stateName) {
+      setDistricts([]);
+      setBlocks([]);
+      return () => {
+        active = false;
+      };
+    }
 
     setLoading((current) => ({
       ...current,
@@ -101,12 +117,12 @@ export function useProfileLocations({
     return () => {
       active = false;
     };
-  }, [stateName]);
+  }, [enabled, stateName]);
 
   useEffect(() => {
     let active = true;
 
-    if (!districtName) {
+    if (!enabled || !districtName) {
       setBlocks([]);
       return () => {
         active = false;
@@ -146,7 +162,7 @@ export function useProfileLocations({
     return () => {
       active = false;
     };
-  }, [stateName, districtName]);
+  }, [districtName, enabled, stateName]);
 
   return {
     states,

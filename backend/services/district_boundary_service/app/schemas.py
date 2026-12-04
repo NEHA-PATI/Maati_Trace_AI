@@ -43,3 +43,14 @@ class ServiceStatsResponse(BaseModel):
     states_count: int
     districts_count: int
     blocks_count: int
+
+
+class LocationLinkResolveRequest(BaseModel):
+    url: str = Field(..., min_length=10, max_length=2000)
+
+
+class LocationLinkResolveResponse(BaseModel):
+    latitude: float = Field(..., ge=-90, le=90)
+    longitude: float = Field(..., ge=-180, le=180)
+    source: str
+    address: str | None = None

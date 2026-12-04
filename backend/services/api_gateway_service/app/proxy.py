@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 from fastapi import Request
 from fastapi.responses import Response
@@ -19,6 +21,15 @@ ROUTE_TARGETS = {
     "location": settings.district_boundary_service_url,
     "h3": settings.boundary_index_service_url,
     "profiles": settings.profile_service_url,
+    "fpo-portal": settings.fpo_management_service_url,
+    # New FPO owner APIs use /api/fpo/me/... while legacy portal APIs use
+    # /api/fpo-portal/.... Both are owned by the same service.
+    "fpo": settings.fpo_management_service_url,
+    "admin-fpo": settings.fpo_management_service_url,
+    "admin-profiles": settings.profile_service_url,
+    # Farmer/FPO consent endpoints are owned by FPO Management Service.
+    # Keep the public prefix aligned with the domain API contract.
+    "farmer": settings.fpo_management_service_url,
     "fpos": settings.farm_registry_service_url,
     "farmers": settings.farm_registry_service_url,
     "farms": settings.farm_registry_service_url,
@@ -30,6 +41,9 @@ ROUTE_TARGETS = {
     "analytics": settings.analytics_query_service_url,
     "observability": settings.observability_service_url,
     "crop-observations": settings.crop_observation_service_url,
+    "historical-acquisition": settings.ml_acquisition_service_url,
+    "lakehouse-inventory": settings.ml_acquisition_service_url,
+    "scientific-standardization": settings.ml_acquisition_service_url,
 }
 
 HEALTH_ROUTE_TARGETS = {
@@ -37,6 +51,7 @@ HEALTH_ROUTE_TARGETS = {
     "location": settings.district_boundary_service_url,
     "registry": settings.farm_registry_service_url,
     "profile": settings.profile_service_url,
+    "fpo-portal": settings.fpo_management_service_url,
     "boundary": settings.boundary_index_service_url,
     "stac": settings.stac_catalog_service_url,
     "raster": settings.raster_processor_service_url,
@@ -45,6 +60,9 @@ HEALTH_ROUTE_TARGETS = {
     "analytics": settings.analytics_query_service_url,
     "observability": settings.observability_service_url,
     "crop-observations": settings.crop_observation_service_url,
+    "historical-acquisition": settings.ml_acquisition_service_url,
+    "lakehouse-inventory": settings.ml_acquisition_service_url,
+    "scientific-standardization": settings.ml_acquisition_service_url,
 }
 
 
@@ -81,6 +99,12 @@ def _build_target_url(prefix: str, rest_path: str, query_string: bytes) -> str:
     if not base_url:
         raise GatewayProxyError(f"Unsupported gateway route: {prefix}")
 
+    # FPO profile editing/readiness APIs are owned by Profile Service even
+    # though their public URL is under /api/fpo for the FPO-facing contract.
+    # Keep the broader /api/fpo/* namespace routed to FPO Management.
+    if prefix == "fpo" and rest_path.startswith("me/profile"):
+        base_url = settings.profile_service_url
+
     clean_base = base_url.rstrip("/")
 
     # Public gateway path:
@@ -99,8 +123,17 @@ def _build_target_url(prefix: str, rest_path: str, query_string: bytes) -> str:
             "validate": "/v1/location/validate",
             "location/validate": "/v1/location/validate",
             "location/stats": "/v1/location/stats",
+            "resolve-link": "/v1/location/resolve-link",
+            "location/resolve-link": "/v1/location/resolve-link",
         }
         target_path = location_aliases.get(rest_path, "/v1/location")
+    elif prefix == "fpo":
+        # /api/fpo/me/... -> http://fpo-management/v1/fpo/me/...
+        target_path = f"/v1/fpo/{rest_path}" if rest_path else "/v1/fpo"
+    elif prefix == "admin-fpo":
+        target_path = f"/v1/admin/fpo/{rest_path}" if rest_path else "/v1/admin/fpo"
+    elif prefix == "admin-profiles":
+        target_path = f"/v1/admin/fpo/{rest_path}" if rest_path else "/v1/admin/fpo"
     else:
         target_path = f"/v1/{prefix}"
         if rest_path:
@@ -150,6 +183,7 @@ async def _proxy_request(
     request: Request,
     *,
     method: str | None = None,
+    service_context: dict[str, str] | None = None,
 ) -> Response:
     body = await request.body()
 
@@ -157,6 +191,9 @@ async def _proxy_request(
         "host",
         "content-length",
         "connection",
+        "x-ml-service-key",
+        "x-ml-actor-id",
+        "x-ml-actor-role",
     }
 
     headers: dict[str, str] = {
@@ -165,16 +202,42 @@ async def _proxy_request(
         if key.lower() not in excluded_headers
     }
 
-    client = _get_upstream_client(request)
-    try:
-        upstream_response = await client.request(
-            method=method or request.method,
-            url=target_url,
-            headers=headers,
-            content=body if (method or request.method) != "GET" else None,
+    if service_context is not None:
+        # Backend 2 receives only the gateway identity/context, never the browser's
+        # bearer token or session cookies.
+        headers.pop("authorization", None)
+        headers.pop("cookie", None)
+        headers.pop("x-csrf-token", None)
+        if not settings.ml_service_key:
+            raise GatewayProxyError("ML service authentication is not configured")
+        headers.update(
+            {
+                "X-ML-Service-Key": settings.ml_service_key,
+                "X-ML-Actor-ID": service_context["user_id"],
+                "X-ML-Actor-Role": service_context["role"],
+            }
         )
-    except httpx.RequestError as exc:
-        raise GatewayProxyError(f"Failed to reach upstream service: {exc}") from exc
+
+    client = _get_upstream_client(request)
+    request_method = method or request.method
+    request_content = body if request_method != "GET" else None
+    last_error: httpx.RequestError | None = None
+    for attempt in range(3):
+        try:
+            upstream_response = await client.request(
+                method=request_method,
+                url=target_url,
+                headers=headers,
+                content=request_content,
+            )
+            break
+        except httpx.RequestError as exc:
+            last_error = exc
+            if attempt == 2:
+                raise GatewayProxyError(f"Failed to reach upstream service: {exc}") from exc
+            await asyncio.sleep(0.15 * (attempt + 1))
+    else:
+        raise GatewayProxyError(f"Failed to reach upstream service: {last_error}") from last_error
 
     return _response_from_upstream(upstream_response)
 
@@ -184,10 +247,15 @@ async def proxy_health_request(service_name: str, check: str, request: Request) 
     return await _proxy_request(target_url, request, method="GET")
 
 
-async def proxy_request(prefix: str, rest_path: str, request: Request) -> Response:
+async def proxy_request(
+    prefix: str,
+    rest_path: str,
+    request: Request,
+    service_context: dict[str, str] | None = None,
+) -> Response:
     target_url = _build_target_url(
         prefix=prefix,
         rest_path=rest_path,
         query_string=request.scope.get("query_string", b""),
     )
-    return await _proxy_request(target_url, request)
+    return await _proxy_request(target_url, request, service_context=service_context)

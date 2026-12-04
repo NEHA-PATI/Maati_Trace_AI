@@ -53,12 +53,18 @@ export async function getCropFormulas(cropCode = "") {
   const query = cropCode ? `?crop_code=${encodeURIComponent(cropCode)}` : "";
   return extractItems(await analyticsClient.request(`/v1/analytics/formulas${query}`));
 }
-export async function getLatestGridCalculations(farmId) {
-  return extractItems(await analyticsClient.request(`/v1/analytics/farms/${farmId}/grid-calculations/latest`));
+export async function getLatestGridCalculations(farmId, resultDate = "", predictionKey = "", compact = true) {
+  const params = new URLSearchParams();
+  if (resultDate) params.set("result_date", resultDate);
+  if (predictionKey) params.set("prediction_key", predictionKey);
+  if (compact) params.set("compact", "true");
+  const query = params.toString() ? `?${params.toString()}` : "";
+  return extractItems(await analyticsClient.request(`/v1/analytics/farms/${farmId}/grid-calculations/latest${query}`));
 }
-export async function getLatestFarmCalculations(farmId, scope = "farm") {
+export async function getLatestFarmCalculations(farmId, scope = "farm", resultDate = "") {
+  const dateQuery = resultDate ? `&result_date=${encodeURIComponent(resultDate)}` : "";
   return extractItems(
-    await analyticsClient.request(`/v1/analytics/farms/${farmId}/calculations/latest?scope=${encodeURIComponent(scope)}`),
+    await analyticsClient.request(`/v1/analytics/farms/${farmId}/calculations/latest?scope=${encodeURIComponent(scope)}${dateQuery}`),
   );
 }
 export async function getGridCellCalculations(farmId, gridCellId) {
@@ -74,4 +80,23 @@ export async function materializeFarmCalculations(farmId, payload) {
 }
 export async function materializeFarmIntelligence(farmId, payload) {
   return analyticsClient.request(`/v1/analytics/farms/${farmId}/intelligence/materialize`, { method: "POST", body: payload });
+}
+
+export async function getSoilAnalysis(farmId, days = 365) {
+  return analyticsClient.request(`/v1/analytics/farms/${farmId}/soil-analysis?days=${days}`);
+}
+export async function getSoilAnalysisGrid(farmId) {
+  return extractItems(await analyticsClient.request(`/v1/analytics/farms/${farmId}/soil-analysis/grid`));
+}
+export async function materializeSoilAnalysis(farmId, payload = {}) {
+  return analyticsClient.request(`/v1/analytics/farms/${farmId}/soil-analysis/materialize`, { method: "POST", body: payload });
+}
+export async function uploadSoilReport(farmId, payload) {
+  return analyticsClient.request(`/v1/analytics/farms/${farmId}/soil-analysis/reports`, { method: "POST", body: payload });
+}
+export async function getAdminSoilProfiles() {
+  return extractItems(await analyticsClient.request(`/v1/analytics/admin/soil-crop-profiles`));
+}
+export async function updateAdminSoilProfile(cropCode, payload) {
+  return analyticsClient.request(`/v1/analytics/admin/soil-crop-profiles/${encodeURIComponent(cropCode)}`, { method: "PUT", body: payload });
 }

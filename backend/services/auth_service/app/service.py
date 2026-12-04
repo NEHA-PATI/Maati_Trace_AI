@@ -27,6 +27,7 @@ from services.auth_service.app.repository import (
     create_signup_session,
     create_user,
     create_farmer_profile_stub,
+    create_auth_outbox_event,
     get_account_invitation_by_hash,
     get_auth_identity,
     get_fpo_access_request_for_update,
@@ -49,6 +50,7 @@ from services.auth_service.app.repository import (
     mark_signup_verified,
     mark_user_login,
     register_invalid_otp_attempt,
+    resolve_fpo_signup_location,
     review_fpo_access_request,
     revoke_all_refresh_tokens_for_user,
     revoke_refresh_family,
@@ -277,6 +279,9 @@ def start_signup(payload: SignupStartRequest, context: RequestContext) -> dict[s
                 email=email,
                 phone_number=payload.phone_number,
                 password_hash=password_hash,
+                account_type=payload.account_type,
+                signup_profile_payload=(payload.fpo.model_dump() if payload.fpo else {}),
+                authorised_fpo_representative=payload.authorised_fpo_representative,
                 otp_hash=otp_hash,
                 otp_expires_at=expires_at,
                 created_ip=context.ip_address,
@@ -507,21 +512,40 @@ def complete_signup(signup_session_id: UUID | str, context: RequestContext) -> I
                     email=session["email"],
                     phone_number=session["phone_number"],
                     password_hash=session["password_hash"],
-                    role="farmer",
+                    role=session.get("account_type", session.get("role", "farmer")),
                     is_verified=True,
                 )
             except IntegrityError as exc:
                 raise _signup_integrity_error("create_user", exc) from exc
 
-            try:
-                create_farmer_profile_stub(
-                    conn,
-                    user_id=user["user_id"],
-                    full_name=user["full_name"],
-                    phone_number=user.get("phone_number"),
-                )
-            except IntegrityError as exc:
-                raise _signup_integrity_error("create_farmer_profile_stub", exc) from exc
+            if session.get("account_type", session.get("role", "farmer")) == "farmer":
+                try:
+                    create_farmer_profile_stub(
+                        conn,
+                        user_id=user["user_id"],
+                        full_name=user["full_name"],
+                        phone_number=user.get("phone_number"),
+                    )
+                except IntegrityError as exc:
+                    raise _signup_integrity_error("create_farmer_profile_stub", exc) from exc
+
+            create_auth_outbox_event(
+                conn,
+                event_type="auth.user.created",
+                subject_id=user["user_id"],
+                idempotency_key=f"auth.user.created:{user['user_id']}",
+                event_version=2 if session.get("account_type", session.get("role")) == "fpo" else 1,
+                correlation_id=_event_correlation_id(context),
+                payload={
+                    "user_id": str(user["user_id"]),
+                    "account_type": session.get("account_type", session.get("role", "farmer")),
+                    "authorised_fpo_representative": bool(session.get("authorised_fpo_representative")),
+                    "full_name": user["full_name"],
+                    "email": user.get("email"),
+                    "phone_number": user.get("phone_number"),
+                    "signup_profile": session.get("signup_profile_payload") or {},
+                },
+            )
             mark_signup_completed(conn, signup_session_id)
             mark_user_login(conn, user["user_id"])
             issued = _issue_session(conn, user, context)
@@ -1012,28 +1036,61 @@ def submit_fpo_access_request(
                 device_id_hash=context.device_id_hash,
                 correlation_id=get_correlation_id(),
             )
-            queue_email(
-                conn,
-                to_email=request_row["contact_email"],
-                to_name=request_row["contact_person_name"],
-                template_key="fpo_access_acknowledgement",
-                template_data={
-                    "contact_person_name": request_row["contact_person_name"],
-                    "organisation_name": request_row["organisation_name"],
-                    "request_id": str(request_row["request_id"]),
-                },
-                public_metadata={"fpo_access_request_id": str(request_row["request_id"])},
-            )
-            record_audit_event(
-                event_type="fpo_access_requested",
-                outcome="success",
-                identifier=request_row["contact_email"],
-                ip_address=context.ip_address,
-                device_id_hash=context.device_id_hash,
-                user_agent_hash=context.user_agent_hash,
-                metadata={"request_id": str(request_row["request_id"])},
-                conn=conn,
-            )
+            if request_row["already_exists"]:
+                if request_row.get("account_exists"):
+                    message = (
+                        "An account already exists for this email. "
+                        "Sign in or contact support if FPO setup is incomplete."
+                    )
+                elif request_row.get("invitation_status") in {"expired", "revoked"}:
+                    message = (
+                        "An earlier invitation expired or was cancelled. "
+                        "The administrator can resend it; please do not submit another request."
+                    )
+                elif request_row.get("invitation_status") == "accepted":
+                    message = (
+                        "This FPO access request has already been processed. "
+                        "Sign in or contact support if you need help."
+                    )
+                else:
+                    message = (
+                        "An FPO access request for this email is already being handled. "
+                        "No duplicate request was created."
+                    )
+                record_audit_event(
+                    event_type="fpo_access_request_deduplicated",
+                    outcome="existing",
+                    identifier=request_row["contact_email"],
+                    ip_address=context.ip_address,
+                    device_id_hash=context.device_id_hash,
+                    user_agent_hash=context.user_agent_hash,
+                    metadata={"request_id": str(request_row["request_id"])},
+                    conn=conn,
+                )
+            else:
+                message = "Your FPO access request was received for administrator review."
+                queue_email(
+                    conn,
+                    to_email=request_row["contact_email"],
+                    to_name=request_row["contact_person_name"],
+                    template_key="fpo_access_acknowledgement",
+                    template_data={
+                        "contact_person_name": request_row["contact_person_name"],
+                        "organisation_name": request_row["organisation_name"],
+                        "request_id": str(request_row["request_id"]),
+                    },
+                    public_metadata={"fpo_access_request_id": str(request_row["request_id"])},
+                )
+                record_audit_event(
+                    event_type="fpo_access_requested",
+                    outcome="success",
+                    identifier=request_row["contact_email"],
+                    ip_address=context.ip_address,
+                    device_id_hash=context.device_id_hash,
+                    user_agent_hash=context.user_agent_hash,
+                    metadata={"request_id": str(request_row["request_id"])},
+                    conn=conn,
+                )
     except SQLAlchemyError as exc:
         raise AuthError(
             "FPO_ACCESS_REQUEST_FAILED",
@@ -1044,9 +1101,10 @@ def submit_fpo_access_request(
 
     return {
         "request_id": request_row["request_id"],
-        "status": "pending",
-        "message": "Your FPO access request was received for administrator review.",
+        "status": request_row["status"],
+        "message": message,
         "correlation_id": get_correlation_id(),
+        "already_exists": request_row["already_exists"],
     }
 
 
@@ -1116,10 +1174,50 @@ def create_invitation_for_admin(
 
     try:
         with engine.begin() as conn:
+            invitation_metadata = dict(payload.metadata)
+            access_request_id = invitation_metadata.get("access_request_id")
+            fpo_access_request_id = None
+            if payload.role == "fpo" and access_request_id:
+                access_request = get_fpo_access_request_for_update(
+                    conn,
+                    request_id=access_request_id,
+                )
+                if access_request is None:
+                    raise AuthError(
+                        "FPO_ACCESS_REQUEST_NOT_FOUND",
+                        "The FPO access request was not found.",
+                        404,
+                    )
+                if access_request["status"] not in {"approved", "closed"}:
+                    raise AuthError(
+                        "FPO_ACCESS_REQUEST_NOT_APPROVED",
+                        "Approve the FPO access request before creating an invitation.",
+                        409,
+                    )
+                if access_request["contact_email"].lower() != email.lower():
+                    raise AuthError(
+                        "FPO_ACCESS_REQUEST_EMAIL_MISMATCH",
+                        "The invitation email must match the approved FPO access request.",
+                        409,
+                    )
+                invitation_metadata.update({
+                    "organisation_name": access_request["organisation_name"],
+                    "registration_number": access_request["registration_number"],
+                    "contact_person_name": access_request["contact_person_name"],
+                    "contact_phone": access_request["contact_phone"],
+                    "state_name": access_request["state_name"],
+                    "district_name": access_request["district_name"],
+                })
+                fpo_access_request_id = access_request["request_id"]
             if get_user_by_email(conn, email, for_update=True) is not None:
                 raise AuthError(
                     "INVITATION_UNAVAILABLE",
-                    "An invitation cannot be created for this email address.",
+                    (
+                        "An FPO account already exists for this email. Use account recovery, "
+                        "or check FPO provisioning if setup is incomplete."
+                        if payload.role == "fpo"
+                        else "An account already exists for this email. Use sign-in or account recovery."
+                    ),
                     409,
                 )
             inviter = get_user_by_id(conn, admin_user_id)
@@ -1128,10 +1226,11 @@ def create_invitation_for_admin(
                 conn,
                 email=email,
                 role=payload.role,
+                fpo_access_request_id=fpo_access_request_id,
                 token_hash=token_hash,
                 invited_by=admin_user_id,
                 expires_at=expires_at,
-                metadata=payload.metadata,
+                metadata=invitation_metadata,
                 created_ip=context.ip_address,
                 device_id_hash=context.device_id_hash,
                 correlation_id=get_correlation_id(),
@@ -1202,6 +1301,49 @@ def validate_invitation(token: str) -> dict[str, Any]:
     }
 
 
+def _event_correlation_id(context: RequestContext) -> str:
+    try:
+        return str(UUID(context.correlation_id))
+    except (TypeError, ValueError, AttributeError):
+        return str(uuid4())
+
+
+def _build_fpo_invitation_signup_profile(
+    conn,
+    *,
+    metadata: dict[str, Any],
+    full_name: str,
+) -> dict[str, Any]:
+    registration_number = str(metadata.get("registration_number") or "").strip()
+    if not registration_number:
+        raise AuthError(
+            "FPO_INVITATION_REGISTRATION_REQUIRED",
+            "The FPO access request needs a registration number. Ask the administrator to update it before accepting the invitation.",
+            422,
+        )
+
+    location = resolve_fpo_signup_location(
+        conn,
+        state_code=metadata.get("state_code"),
+        state_name=metadata.get("state_name"),
+        district_code=metadata.get("district_code"),
+        district_name=metadata.get("district_name"),
+    )
+    if not location:
+        raise AuthError(
+            "FPO_INVITATION_LOCATION_INVALID",
+            "The FPO access request has an invalid location. Ask the administrator to correct it before accepting the invitation.",
+            422,
+        )
+
+    return {
+        "organisation_name": str(metadata.get("organisation_name") or full_name).strip(),
+        "registration_type": str(metadata.get("registration_type") or "other").strip(),
+        "registration_number": registration_number,
+        **location,
+    }
+
+
 def accept_invitation(payload: InvitationAcceptRequest, context: RequestContext) -> IssuedSession:
     assert_password_policy(payload.password)
     assert_password_not_breached(payload.password)
@@ -1221,6 +1363,16 @@ def accept_invitation(payload: InvitationAcceptRequest, context: RequestContext)
                 raise AuthError("INVITATION_USED", "This invitation is no longer valid.", 400)
             if invitation["expires_at"] <= now:
                 raise AuthError("INVITATION_EXPIRED", "This invitation has expired.", 400)
+            invitation_metadata = invitation.get("metadata") or {}
+            fpo_signup_profile = (
+                _build_fpo_invitation_signup_profile(
+                    conn,
+                    metadata=invitation_metadata,
+                    full_name=payload.full_name,
+                )
+                if invitation["role"] == "fpo"
+                else None
+            )
             if get_user_by_email(conn, invitation["email"], for_update=True) is not None:
                 raise AuthError("INVITATION_UNAVAILABLE", "This invitation cannot be accepted.", 409)
             if get_user_by_phone(conn, payload.phone_number, for_update=True) is not None:
@@ -1235,6 +1387,24 @@ def accept_invitation(payload: InvitationAcceptRequest, context: RequestContext)
                 role=invitation["role"],
                 is_verified=True,
             )
+            if fpo_signup_profile is not None:
+                create_auth_outbox_event(
+                    conn,
+                    event_type="auth.user.created",
+                    subject_id=user["user_id"],
+                    idempotency_key=f"auth.user.created:{user['user_id']}",
+                    event_version=2,
+                    correlation_id=_event_correlation_id(context),
+                    payload={
+                        "user_id": str(user["user_id"]),
+                        "account_type": "fpo",
+                        "authorised_fpo_representative": True,
+                        "full_name": user["full_name"],
+                        "email": user.get("email"),
+                        "phone_number": user.get("phone_number"),
+                        "signup_profile": fpo_signup_profile,
+                    },
+                )
             mark_account_invitation_accepted(
                 conn,
                 invitation_id=invitation["invitation_id"],

@@ -3,12 +3,11 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import {
   User, MapPin, Phone, Hexagon, Plus, Calendar,
   Leaf, Droplets, Camera, X, Upload, CheckCircle2,
-  BadgeCheck, Pencil, Map as MapIcon, Bell,
+  BadgeCheck, Pencil, Map as MapIcon,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import StatStrip from "@/components/ui-custom/StatStrip";
 import FarmCard from "@/components/ui-custom/FarmCard";
-import NotificationStack from "@/components/ui-custom/NotificationStack";
 import FarmerLandMap from "@/components/ui-custom/FarmerLandMap";
 import FarmPointerMap from "@/components/ui-custom/FarmPointerMap";
 import {
@@ -18,6 +17,8 @@ import {
   getMyFarmerProfile,
 } from "@/lib/api/farmer";
 import { getStoredUser } from "@/features/auth/session";
+import { deleteFarm, restoreFarm } from "@/lib/api/farm";
+import { useTranslation } from "@/features/i18n";
 
 const DEFAULT_FARMER = {
   id: "FR-000",
@@ -36,6 +37,7 @@ const DEFAULT_FARMER = {
 };
 
 function PhotoModal({ onClose, onSave }) {
+  const { t } = useTranslation();
   const fileRef = useRef(null);
   const [preview, setPreview] = useState(null);
   const [dragging, setDragging] = useState(false);
@@ -78,8 +80,8 @@ function PhotoModal({ onClose, onSave }) {
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50">
             <Camera className="h-6 w-6 text-emerald-500" strokeWidth={2.5} />
           </div>
-          <h3 className="text-base font-bold text-gray-800">Upload Profile Photo</h3>
-          <p className="mt-1 text-xs text-gray-400">JPG, PNG or WEBP Â· Max 5 MB</p>
+          <h3 className="text-base font-bold text-gray-800">{t("uploadProfilePhoto")}</h3>
+          <p className="mt-1 text-xs text-gray-400">JPG, PNG or WEBP · Max 5 MB</p>
         </div>
 
         <div
@@ -102,7 +104,7 @@ function PhotoModal({ onClose, onSave }) {
                 <Upload className="h-5 w-5 text-gray-400" strokeWidth={2.5} />
               </div>
               <span className="text-center text-xs text-gray-400">
-                Drag and drop or <span className="font-semibold text-emerald-500">browse</span>
+                {t("dragAndDrop")} <span className="font-semibold text-emerald-500">{t("browse")}</span>
               </span>
             </>
           )}
@@ -111,7 +113,7 @@ function PhotoModal({ onClose, onSave }) {
 
         <div className="mt-5 flex gap-3">
           <button onClick={onClose} className="flex-1 rounded-2xl border border-gray-200 py-2.5 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-50">
-            Cancel
+            {t("cancel")}
           </button>
           <button
             onClick={() => preview && onSave(preview)}
@@ -119,7 +121,7 @@ function PhotoModal({ onClose, onSave }) {
             className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-emerald-500 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2.5} />
-            Save Photo
+            {t("savePhoto")}
           </button>
         </div>
       </motion.div>
@@ -127,7 +129,78 @@ function PhotoModal({ onClose, onSave }) {
   );
 }
 
+function SkeletonBlock({ className = "" }) {
+  return <div className={`animate-[pulse_0.9s_ease-in-out_infinite] rounded-xl bg-gradient-to-r from-slate-200 via-slate-300 to-slate-200 bg-[length:200%_100%] shadow-inner ${className}`} aria-hidden="true" />;
+}
+
+function FarmerDashboardSkeleton() {
+  const { t } = useTranslation();
+  return (
+    <div className="mt-surface mt-skeleton-enter w-full space-y-4 p-4 md:p-6" role="status" aria-label="Loading dashboard">
+      <span className="sr-only">Loading your dashboard</span>
+
+      <div className="space-y-2">
+        <SkeletonBlock className="h-7 w-64 rounded-lg" />
+        <SkeletonBlock className="h-4 w-80 rounded-lg" />
+      </div>
+
+      <section className="flex flex-col gap-5 rounded-[var(--mt-radius-lg)] border border-slate-200 bg-white p-4 shadow-sm sm:p-5 md:flex-row md:items-center md:justify-between md:p-6">
+        <div className="flex items-center gap-4">
+          <SkeletonBlock className="h-16 w-16 shrink-0 rounded-full sm:h-[68px] sm:w-[68px]" />
+          <div className="space-y-2.5">
+            <SkeletonBlock className="h-5 w-44 rounded-lg" />
+            <SkeletonBlock className="h-3.5 w-56 rounded-lg" />
+            <SkeletonBlock className="h-6 w-32 rounded-full" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-5 sm:flex sm:gap-8">
+          <div className="space-y-2"><SkeletonBlock className="h-3 w-12" /><SkeletonBlock className="h-5 w-24" /></div>
+          <div className="space-y-2"><SkeletonBlock className="h-3 w-12" /><SkeletonBlock className="h-5 w-20" /></div>
+        </div>
+        <div className="flex gap-2.5"><SkeletonBlock className="h-11 w-28 rounded-full" /><SkeletonBlock className="h-11 w-32 rounded-full" /></div>
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {["a", "b", "c", "d"].map((key) => (
+          <div key={key} className="rounded-[var(--mt-radius-md)] border border-slate-200 bg-white p-4 shadow-sm">
+            <SkeletonBlock className="h-3 w-20" /><SkeletonBlock className="mt-3 h-7 w-24 rounded-lg" />
+          </div>
+        ))}
+      </div>
+
+      <section className="overflow-hidden rounded-[var(--mt-radius-md)] border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between"><SkeletonBlock className="h-5 w-36" /><SkeletonBlock className="h-4 w-16" /></div>
+        <div className="relative mt-4 h-[280px] overflow-hidden rounded-2xl bg-slate-100 p-4 md:h-[420px]">
+          <SkeletonBlock className="absolute left-5 top-5 h-8 w-28 rounded-lg" />
+          <SkeletonBlock className="absolute right-5 top-5 h-8 w-24 rounded-lg" />
+          <SkeletonBlock className="absolute left-[18%] top-[28%] h-5 w-5 rounded-full" />
+          <SkeletonBlock className="absolute left-[55%] top-[42%] h-6 w-6 rounded-full" />
+          <SkeletonBlock className="absolute right-[18%] bottom-[24%] h-5 w-5 rounded-full" />
+          <SkeletonBlock className="absolute bottom-5 left-5 h-3 w-44" />
+          <SkeletonBlock className="absolute bottom-5 right-5 h-3 w-28" />
+          <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(45deg,transparent_48%,#cbd5e1_49%,#cbd5e1_51%,transparent_52%),linear-gradient(-45deg,transparent_48%,#cbd5e1_49%,#cbd5e1_51%,transparent_52%)] [background-size:42px_42px]" />
+        </div>
+      </section>
+
+      <div className="flex items-center justify-between"><SkeletonBlock className="h-6 w-32" /><SkeletonBlock className="h-11 w-28 rounded-full" /></div>
+      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+        {["a", "b", "c"].map((key) => (
+          <div key={key} className="rounded-[var(--mt-radius-md)] bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            <div className="flex items-center justify-between"><SkeletonBlock className="h-5 w-32" /><SkeletonBlock className="h-7 w-7 rounded-full" /></div>
+            <SkeletonBlock className="mt-4 h-3 w-4/5" /><SkeletonBlock className="mt-2 h-3 w-3/5" />
+            <div className="mt-6 grid grid-cols-2 gap-3"><SkeletonBlock className="h-10" /><SkeletonBlock className="h-10" /></div>
+            <SkeletonBlock className="mt-4 h-3 w-full" />
+          </div>
+        ))}
+      </div>
+      <section className="rounded-[var(--mt-radius-md)] border border-slate-200 bg-white p-5 shadow-sm"><SkeletonBlock className="h-4 w-36" /><SkeletonBlock className="mt-5 h-3 w-full" /><SkeletonBlock className="mt-6 h-3 w-4/5" /></section>
+      <section className="rounded-[var(--mt-radius-md)] border border-slate-200 bg-white p-5 shadow-sm"><SkeletonBlock className="h-5 w-40" /><SkeletonBlock className="mt-4 h-16 w-full" /></section>
+    </div>
+  );
+}
+
 export default function FarmerProfile() {
+  const { t } = useTranslation();
   const { farmerId } = useParams();
   const location = useLocation();
   const user = getStoredUser();
@@ -136,21 +209,45 @@ export default function FarmerProfile() {
   const [farmer, setFarmer] = useState(DEFAULT_FARMER);
   const [farms, setFarms] = useState([]);
   const [summary, setSummary] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // A self-dashboard can show its shell immediately after login. Profile,
+  // summary, and farm data hydrate into it without blocking the first paint.
+  const [loading, setLoading] = useState(() => !isSelfRoute);
+  const [dashboardDataLoading, setDashboardDataLoading] = useState(true);
   const [error, setError] = useState("");
   const [showPhotoModal, setShowPhotoModal] = useState(false);
+  const [farmAction, setFarmAction] = useState(null);
+  const [farmNameConfirmation, setFarmNameConfirmation] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+  const activeFarms = useMemo(() => farms.filter((farm) => !farm.isDeleted), [farms]);
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadProfile() {
-      setLoading(true);
+      if (!isSelfRoute) setLoading(true);
+      setDashboardDataLoading(true);
       setError("");
 
       try {
         const farmerPayload = isSelfRoute
           ? await getMyFarmerProfile()
           : await getFarmer(farmerId);
+
+        if (!cancelled) {
+          setFarmer((prev) => ({
+            ...prev,
+            id: farmerPayload.farmer_id,
+            name: farmerPayload.full_name || prev.name,
+            village: farmerPayload.village_name || prev.village,
+            block: farmerPayload.block_name || prev.block,
+            district: farmerPayload.district_name || prev.district,
+            state: farmerPayload.state_name || prev.state,
+            phone: farmerPayload.phone_number || user?.phone_number || prev.phone,
+            email: user?.email || prev.email,
+            fpoId: farmerPayload.fpo_id || null,
+          }));
+          setLoading(false);
+        }
 
         const [summaryPayload, farmsPayload] = await Promise.all([
           getFarmerSummary(farmerPayload.farmer_id).catch(() => null),
@@ -203,12 +300,15 @@ export default function FarmerProfile() {
               center,
               polygon: polygon.map(([lng, lat]) => [lat, lng]),
               farmName: farmItem.farm_name || "Registered farm",
+              isDeleted: !farmItem.is_active,
             };
           }),
         );
+        setDashboardDataLoading(false);
       } catch (err) {
         if (cancelled) return;
         setError(typeof err?.message === "string" ? err.message : "Unable to load farmer profile.");
+        setDashboardDataLoading(false);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -248,13 +348,13 @@ export default function FarmerProfile() {
   const firstName = (farmer.name || "").trim().split(/\s+/)[0] || "there";
   const healthLabel =
     !avgNdvi || avgNdvi <= 0
-      ? "Checking"
+      ? t("checking")
       : avgNdvi > 0.5
-        ? "Healthy"
+        ? t("healthy")
         : avgNdvi > 0.3
-          ? "Okay"
-          : "Needs care";
-  const lastCheck = summary?.latest_observation_date || "Waiting";
+          ? t("okay")
+          : t("needsCare");
+  const lastCheck = summary?.latest_observation_date || t("waiting");
 
   const callablePhoneHref = useMemo(() => {
     const raw = farmer.phone;
@@ -268,8 +368,24 @@ export default function FarmerProfile() {
     return normalised ? `tel:${normalised}` : null;
   }, [farmer.phone]);
 
+  // Keep this after every hook so the hook order is identical on every
+  // render, including the initial loading render.
+  if (loading) {
+    return <FarmerDashboardSkeleton />;
+  }
+
+  async function confirmFarmAction() {
+    if (!farmAction || (farmAction.type === "delete" && farmNameConfirmation.trim() !== farmAction.farm.farmName)) return;
+    setActionBusy(true);
+    try {
+      const updated = farmAction.type === "delete" ? await deleteFarm(farmAction.farm.id) : await restoreFarm(farmAction.farm.id);
+      setFarms((items) => items.map((item) => item.id === farmAction.farm.id ? { ...item, isDeleted: !updated.is_active } : item));
+      setFarmAction(null); setFarmNameConfirmation("");
+    } finally { setActionBusy(false); }
+  }
+
   return (
-    <div className="mt-surface mx-auto max-w-[1180px] space-y-4 p-4 md:p-6">
+    <div className="mt-surface w-full space-y-4 p-4 md:p-6">
       <AnimatePresence>
         {showPhotoModal && (
           <PhotoModal onClose={() => setShowPhotoModal(false)} onSave={handleSavePhoto} />
@@ -277,17 +393,11 @@ export default function FarmerProfile() {
       </AnimatePresence>
 
       <div>
-        <h1 className="text-[22px] font-extrabold text-[var(--mt-ink)]">Welcome back, {firstName}</h1>
+        <h1 className="text-[22px] font-extrabold text-[var(--mt-ink)]">{t("welcomeBack")}, {firstName}</h1>
         <p className="mt-0.5 text-[13px] font-semibold text-[var(--mt-ink-soft)]">
-          Here&rsquo;s how your farms are doing today
+          {t("farmsDoingToday")}
         </p>
       </div>
-
-      {loading && (
-        <div className="rounded-[var(--mt-radius-md)] border border-[var(--mt-line)] bg-white p-6 text-sm font-semibold text-[var(--mt-ink-soft)]">
-          Loading your profile…
-        </div>
-      )}
 
       {!loading && error && (
         <div className="rounded-[var(--mt-radius-md)] border border-[var(--mt-clay)]/30 bg-[var(--mt-clay-tint)] p-6 text-sm font-semibold text-[var(--mt-clay-text)]">
@@ -299,11 +409,11 @@ export default function FarmerProfile() {
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="flex flex-col gap-4 rounded-[var(--mt-radius-lg)] border border-[var(--mt-line)] bg-white p-5 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-5 md:p-6"
+        className="flex flex-col gap-5 rounded-[var(--mt-radius-lg)] border border-[var(--mt-line)] bg-white p-4 sm:p-5 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-5 md:p-6"
       >
-        <div className="flex items-center gap-4">
+        <div className="flex items-start gap-3.5 sm:items-center sm:gap-4">
           <div className="relative shrink-0">
-            <div className="flex h-[68px] w-[68px] items-center justify-center overflow-hidden rounded-full bg-[var(--mt-leaf-tint)] text-[var(--mt-leaf-deep)]">
+              <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-[var(--mt-leaf-tint)] text-[var(--mt-leaf-deep)] sm:h-[68px] sm:w-[68px]">
               {farmer.photo ? (
                 <img src={farmer.photo} alt={farmer.name} className="h-full w-full object-cover" />
               ) : (
@@ -313,24 +423,24 @@ export default function FarmerProfile() {
             <button
               onClick={() => setShowPhotoModal(true)}
               className="absolute -bottom-0.5 -right-0.5 flex h-[26px] w-[26px] items-center justify-center rounded-full border-2 border-white bg-[var(--mt-leaf)] text-white"
-              aria-label="Change profile photo"
-              title="Change profile photo"
+              aria-label={t("changeProfilePhoto")}
+              title={t("changeProfilePhoto")}
             >
               {farmer.photo ? <Camera className="h-3.5 w-3.5" strokeWidth={2.6} /> : <Plus className="h-3.5 w-3.5" strokeWidth={3} />}
             </button>
           </div>
 
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[19px] font-extrabold text-[var(--mt-ink)] sm:text-[21px]">{farmer.name}</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-[18px] font-extrabold leading-tight text-[var(--mt-ink)] sm:text-[21px]">{farmer.name}</span>
               <span className="inline-flex items-center gap-1 rounded-full bg-[var(--mt-leaf)] px-2.5 py-1 text-[11.5px] font-bold text-white">
                 <BadgeCheck className="h-3.5 w-3.5" strokeWidth={2.6} />
-                Registered
+                {t("registered")}
               </span>
             </div>
-            <div className="mt-1.5 flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--mt-ink-soft)]">
+            <div className="mt-2 flex items-start gap-1.5 text-[13px] font-semibold leading-5 text-[var(--mt-ink-soft)]">
               <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--mt-clay)]" strokeWidth={2.2} />
-              <span className="truncate">{[farmer.village, farmer.block, farmer.district].filter(Boolean).join(", ")}</span>
+              <span className="line-clamp-2">{[farmer.village, farmer.block, farmer.district].filter(Boolean).join(", ")}</span>
             </div>
             <span className="mt-2 inline-block rounded-full bg-[var(--mt-leaf-tint)] px-3 py-1 text-[12px] font-bold text-[var(--mt-leaf-deep)]">
               {farmer.fpoName}
@@ -340,34 +450,34 @@ export default function FarmerProfile() {
 
         <div className="grid grid-cols-2 gap-3 border-t border-[var(--mt-line)] pt-4 md:flex md:w-auto md:gap-8 md:border-0 md:px-1 md:pt-0">
           <div>
-            <div className="text-[11px] font-bold text-[var(--mt-ink-faint)]">Phone</div>
+            <div className="text-[11px] font-bold text-[var(--mt-ink-faint)]">{t("phone")}</div>
             <div className="mt-1 flex items-center gap-1.5 text-[14px] font-bold text-[var(--mt-ink)]">
               <Phone className="h-3.5 w-3.5 shrink-0 text-[var(--mt-leaf)]" strokeWidth={2.4} />
               <span className="truncate">{farmer.phone}</span>
             </div>
           </div>
           <div>
-            <div className="text-[11px] font-bold text-[var(--mt-ink-faint)]">ID Card</div>
+            <div className="text-[11px] font-bold text-[var(--mt-ink-faint)]">{t("idCard")}</div>
             <div className="mt-1 flex items-center gap-1.5 text-[14px] font-bold text-[var(--mt-ink)]">
               <BadgeCheck className="h-3.5 w-3.5 text-[var(--mt-leaf)]" strokeWidth={2.6} />
-              Verified
+              {t("verified")}
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 md:flex md:w-auto">
+        <div className="grid grid-cols-2 gap-2.5 border-t border-[var(--mt-line)] pt-4 md:flex md:w-auto md:border-0 md:pt-0">
           {callablePhoneHref ? (
             <a
               href={callablePhoneHref}
               className="flex h-11 items-center justify-center gap-2 rounded-full bg-[var(--mt-leaf)] px-4 text-[13.5px] font-bold text-white"
             >
               <Phone className="h-4 w-4" strokeWidth={2.4} />
-              Call Me
+              {t("callMe")}
             </a>
           ) : (
             <span className="flex h-11 items-center justify-center gap-2 rounded-full bg-[var(--mt-paper-warm)] px-4 text-[13.5px] font-bold text-[var(--mt-ink-faint)]">
               <Phone className="h-4 w-4" strokeWidth={2.4} />
-              No number
+              {t("noNumber")}
             </span>
           )}
           <Link
@@ -375,7 +485,13 @@ export default function FarmerProfile() {
             className="flex h-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-[var(--mt-leaf)]/25 bg-white px-4 text-[13.5px] font-bold text-[var(--mt-leaf-deep)]"
           >
             <Pencil className="h-4 w-4" strokeWidth={2.4} />
-            Edit Profile
+            {t("editProfile")}
+          </Link>
+          <Link
+            to="/farmer/fpo"
+            className="flex h-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-[var(--mt-leaf)]/25 bg-[var(--mt-paper-warm)] px-4 text-[13.5px] font-bold text-[var(--mt-leaf-deep)]"
+          >
+            {farmer.fpoName === "Independent farmer" ? t("findFpo") : t("manageFpo")}
           </Link>
         </div>
       </motion.section>
@@ -383,10 +499,10 @@ export default function FarmerProfile() {
       <StatStrip
         desktopColumnsClass="lg:grid-cols-4"
         items={[
-          { label: "Your Farms", value: farms.length, icon: MapPin },
-          { label: "Total Land", value: totalArea.toFixed(1), unit: "ac", icon: Hexagon },
-          { label: "Plant Health", value: healthLabel, icon: Leaf },
-          { label: "Last Check", value: lastCheck, icon: Calendar },
+          { label: t("yourFarms"), value: dashboardDataLoading ? "—" : activeFarms.length, icon: MapPin },
+          { label: t("totalLand"), value: dashboardDataLoading ? "—" : totalArea.toFixed(1), unit: dashboardDataLoading ? "" : "ac", icon: Hexagon },
+          { label: t("plantHealth"), value: dashboardDataLoading ? "Loading…" : healthLabel, icon: Leaf },
+          { label: t("lastCheck"), value: dashboardDataLoading ? "Loading…" : lastCheck, icon: Calendar },
         ]}
       />
 
@@ -412,50 +528,56 @@ export default function FarmerProfile() {
         <div className="flex items-center justify-between px-5 py-4">
           <span className="flex items-center gap-2 text-[16px] font-extrabold text-[var(--mt-ink)]">
             <MapPin className="h-[18px] w-[18px]" strokeWidth={2.1} />
-            Farm Pointers
+            {t("farmPointers")}
           </span>
           <span className="text-[12.5px] font-semibold text-[var(--mt-ink-soft)]">
             {farms.length === 1 ? "1 farm" : `${farms.length} farms`}
           </span>
         </div>
         <div className="p-3">
-          <FarmPointerMap
-            farms={farms.map((farmItem) => ({
-              farm_id: farmItem.id,
-              farm_name: farmItem.farmName || farmItem.surveyNumber || "Registered farm",
-              farmer_id: farmer.id,
-              fpo_id: farmer.fpoId,
-              village_name: farmItem.village,
-              district_name: farmItem.district,
-              block_name: farmItem.block,
-              area_acres: farmItem.area,
-              bbox: farmItem.bbox,
-              polygon_geojson: farmItem.polygon?.length
-                ? {
-                    type: "Polygon",
-                    coordinates: [
-                      [...farmItem.polygon.map(([lat, lon]) => [lon, lat]), [farmItem.polygon[0][1], farmItem.polygon[0][0]]],
-                    ],
-                  }
-                : null,
-              h3_cell_count: farmItem.h3Count,
-              latest_ndvi: farmItem.ndvi,
-              latest_ndmi: farmItem.moisture,
-              health_status: farmItem.status === "verified" ? "stable" : "unknown",
-            }))}
-            onFarmClick={(farmItem) => window.location.assign(`/land/${farmItem.farm_id}`)}
-            showBoundaries
-            height={420}
-            userRole={user?.role}
-            emptyMessage="No farms linked to this farmer yet."
-          />
+          {dashboardDataLoading ? (
+            <div className="relative h-[420px] overflow-hidden rounded-2xl bg-slate-100">
+              <SkeletonBlock className="absolute left-5 top-5 h-8 w-28 rounded-lg" />
+              <SkeletonBlock className="absolute right-5 top-5 h-8 w-24 rounded-lg" />
+              <SkeletonBlock className="absolute left-[18%] top-[28%] h-5 w-5 rounded-full" />
+              <SkeletonBlock className="absolute left-[55%] top-[42%] h-6 w-6 rounded-full" />
+              <SkeletonBlock className="absolute right-[18%] bottom-[24%] h-5 w-5 rounded-full" />
+              <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(45deg,transparent_48%,#cbd5e1_49%,#cbd5e1_51%,transparent_52%),linear-gradient(-45deg,transparent_48%,#cbd5e1_49%,#cbd5e1_51%,transparent_52%)] [background-size:42px_42px]" />
+            </div>
+          ) : (
+            <FarmPointerMap
+              farms={activeFarms.map((farmItem) => ({
+                farm_id: farmItem.id,
+                farm_name: farmItem.farmName || farmItem.surveyNumber || t("registeredFarm"),
+                farmer_id: farmer.id,
+                fpo_id: farmer.fpoId,
+                village_name: farmItem.village,
+                district_name: farmItem.district,
+                block_name: farmItem.block,
+                area_acres: farmItem.area,
+                bbox: farmItem.bbox,
+                polygon_geojson: farmItem.polygon?.length
+                  ? { type: "Polygon", coordinates: [[...farmItem.polygon.map(([lat, lon]) => [lon, lat]), [farmItem.polygon[0][1], farmItem.polygon[0][0]]]] }
+                  : null,
+                h3_cell_count: farmItem.h3Count,
+                latest_ndvi: farmItem.ndvi,
+                latest_ndmi: farmItem.moisture,
+                health_status: farmItem.status === "verified" ? "stable" : "unknown",
+              }))}
+              onFarmClick={(farmItem) => window.location.assign(`/land/${farmItem.farm_id}`)}
+              showBoundaries
+              height={420}
+              userRole={user?.role}
+              emptyMessage={t("noLinkedFarms")}
+            />
+          )}
         </div>
       </div>
 
       <div className="flex items-center justify-between pt-2">
         <h2 className="flex items-center gap-2 text-[17px] font-extrabold text-[var(--mt-ink)]">
           <MapPin className="h-[18px] w-[18px]" strokeWidth={2.1} />
-          Your Farms
+          {t("yourFarms")}
           <span className="rounded-full bg-[var(--mt-leaf-tint)] px-2.5 py-0.5 text-[12px] font-extrabold text-[var(--mt-leaf-deep)]">
             {farms.length}
           </span>
@@ -465,36 +587,42 @@ export default function FarmerProfile() {
           className="flex h-11 items-center gap-1.5 rounded-full bg-[var(--mt-leaf)] px-4 text-[13.5px] font-bold text-white"
         >
           <Plus className="h-4 w-4" strokeWidth={2.6} />
-          Add Farm
+          {t("addFarm")}
         </Link>
       </div>
 
       <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-        {farms.map((farmItem, index) => (
-          <motion.div
-            key={farmItem.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.08 }}
-          >
-            <FarmCard farm={farmItem} />
-          </motion.div>
-        ))}
+        {dashboardDataLoading
+          ? ["a", "b", "c"].map((key) => (
+              <div key={key} className="rounded-[var(--mt-radius-md)] bg-white p-4 shadow-sm ring-1 ring-slate-200">
+                <div className="flex items-center justify-between"><SkeletonBlock className="h-5 w-32" /><SkeletonBlock className="h-7 w-7 rounded-full" /></div>
+                <SkeletonBlock className="mt-4 h-3 w-4/5" /><SkeletonBlock className="mt-2 h-3 w-3/5" />
+                <div className="mt-6 grid grid-cols-2 gap-3"><SkeletonBlock className="h-10" /><SkeletonBlock className="h-10" /></div>
+                <SkeletonBlock className="mt-4 h-3 w-full" />
+              </div>
+            ))
+          : farms.filter((farm) => !farm.isDeleted).map((farmItem, index) => (
+              <motion.div key={farmItem.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.08 }}>
+                <FarmCard farm={farmItem} onDelete={(farm) => setFarmAction({ type: "delete", farm })} onRestore={(farm) => setFarmAction({ type: "restore", farm })} />
+              </motion.div>
+            ))}
       </div>
-      {!loading && !error && farms.length === 0 && (
+      {farms.some((farm) => farm.isDeleted) && <section className="space-y-3 pt-4"><h2 className="text-[17px] font-extrabold text-slate-500">Deleted farms</h2><div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">{farms.filter((farm) => farm.isDeleted).map((farm) => <FarmCard key={farm.id} farm={farm} onRestore={(item) => setFarmAction({ type: "restore", farm: item })} />)}</div></section>}
+      {!loading && !dashboardDataLoading && !error && farms.length === 0 && (
         <div className="rounded-[var(--mt-radius-md)] border border-dashed border-[var(--mt-line)] bg-white p-6 text-sm font-semibold text-[var(--mt-ink-soft)]">
-          No farms are linked to you yet. Tap &ldquo;Add Farm&rdquo; to register your first one.
+          {t("noFarmsYet")}
         </div>
       )}
+      {farmAction && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><h3 className="text-lg font-extrabold text-slate-900">{farmAction.type === "delete" ? "Delete farm?" : "Restore farm?"}</h3><p className="mt-2 text-sm text-slate-600">Are you sure you want to {farmAction.type} <strong>{farmAction.farm.farmName}</strong>? Your farm data will not be deleted.</p>{farmAction.type === "delete" && <input autoFocus value={farmNameConfirmation} onChange={(e) => setFarmNameConfirmation(e.target.value)} placeholder={`Type ${farmAction.farm.farmName} to confirm`} className="mt-4 w-full rounded-xl border p-3 text-sm" />}<div className="mt-5 flex justify-end gap-2"><button onClick={() => setFarmAction(null)} className="rounded-xl border px-4 py-2 text-sm">No</button><button disabled={actionBusy || (farmAction.type === "delete" && farmNameConfirmation.trim() !== farmAction.farm.farmName)} onClick={confirmFarmAction} className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{farmAction.type === "delete" ? "Delete" : "Restore"}</button></div></div></div>}
 
       <div className="rounded-[var(--mt-radius-md)] border border-[var(--mt-line)] bg-white p-5">
-        <span className="mb-4 block text-[13px] font-extrabold text-[var(--mt-ink)]">Average Farm Health</span>
+        <span className="mb-4 block text-[13px] font-extrabold text-[var(--mt-ink)]">{t("averageFarmHealth")}</span>
         <div className="space-y-4">
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[13px]">
               <span className="flex items-center gap-1.5 font-bold text-[var(--mt-ink-soft)]">
                 <Leaf className="h-4 w-4 text-[var(--mt-leaf)]" strokeWidth={2.4} />
-                Green cover
+                {t("greenCover")}
               </span>
               <span className="font-extrabold text-[var(--mt-leaf-deep)]">{avgNdvi.toFixed(2)}</span>
             </div>
@@ -511,7 +639,7 @@ export default function FarmerProfile() {
             <div className="flex items-center justify-between text-[13px]">
               <span className="flex items-center gap-1.5 font-bold text-[var(--mt-ink-soft)]">
                 <Droplets className="h-4 w-4 text-[var(--mt-sky-text)]" strokeWidth={2.4} />
-                Soil water
+                {t("soilWater")}
               </span>
               <span className="font-extrabold text-[var(--mt-sky-text)]">{avgMoisture.toFixed(2)}</span>
             </div>
@@ -527,16 +655,7 @@ export default function FarmerProfile() {
         </div>
       </div>
 
-      <div className="flex items-center gap-2 pt-2">
-        <h2 className="flex items-center gap-2 text-[17px] font-extrabold text-[var(--mt-ink)]">
-          <Bell className="h-[18px] w-[18px]" strokeWidth={2.1} />
-          Updates For You
-        </h2>
-        <span className="pulse-live h-2 w-2 rounded-full bg-[var(--mt-clay)]" />
-      </div>
-      <div className="rounded-[var(--mt-radius-md)] border border-[var(--mt-line)] bg-white p-1.5">
-        <NotificationStack limit={3} />
-      </div>
+      {/* Updates For You is temporarily hidden from the dashboard. */}
     </div>
   );
 }

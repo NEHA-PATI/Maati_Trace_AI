@@ -38,6 +38,7 @@ from services.analytics_query_service.app.h3_temporal_service import (
 from services.analytics_query_service.app.feature_engine.routes import (
     router as feature_engine_router,
 )
+from services.analytics_query_service.app.soil_analysis_routes import router as soil_analysis_router
 
 
 
@@ -210,3 +211,4 @@ def h3_observation_history(
 
 # Crop-specific deterministic feature/formula engine routes.
 app.include_router(feature_engine_router)
+app.include_router(soil_analysis_router)

@@ -181,6 +181,24 @@ def calculate_h3_predictions(
     results: list[dict[str, Any]] = []
     formulas = sorted(formulas, key=lambda f: (int(f.get("execution_order") or 100), f.get("prediction_key") or ""))
 
+    # Validate the contract once per batch. Doing this inside the feature-row
+    # loop repeated the same O(F) work for every H3/date row.
+    formula_versions = {
+        str(formula.get("crop_profile_version"))
+        for formula in formulas
+        if formula.get("crop_profile_version")
+    }
+    feature_versions = {
+        str(row.get("crop_profile_version"))
+        for row in feature_rows
+        if row.get("crop_profile_version")
+    }
+    if formula_versions and feature_versions and formula_versions != feature_versions:
+        raise FormulaEngineError(
+            "Formula/profile version mismatch: "
+            f"features={sorted(feature_versions)}, formulas={sorted(formula_versions)}"
+        )
+
     for feature_row in feature_rows:
         features = feature_row.get("features") or {}
         quality = feature_row.get("quality") or {}
@@ -322,7 +340,11 @@ def aggregate_farm_predictions(
         ]) or 0.0
         components = {}
         for key, pairs in component_aggregate.items():
-            components[key] = {"value": safe_weighted_mean(pairs)}
+            components[key] = {
+                "value": safe_weighted_mean(pairs),
+                "quality": 1.0,
+                "weight": float((formula.get("component_weights") or {}).get(key) or 0.0),
+            }
         affected = (100.0 * affected_area / total_area) if total_area > 0 else None
         first = rows[0]
         farm_rows.append({
@@ -345,7 +367,7 @@ def aggregate_farm_predictions(
             "crop_profile_version": first["crop_profile_version"],
             "feature_version": first["feature_version"],
             "components": components,
-            "evidence": _evidence(first.get("components") or {}, formula["score_direction"]),
+            "evidence": _evidence(components, formula["score_direction"]),
             "quality": {
                 "aggregation": "area_x_h3_formula_confidence",
                 "h3_count": len(rows),

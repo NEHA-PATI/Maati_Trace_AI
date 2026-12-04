@@ -41,6 +41,7 @@ from services.farm_registry_service.app.service import (
     list_farms_for_requester,
     list_fpo_farms_for_requester,
     register_farm,
+    set_farm_active_for_requester,
 )
 
 SERVICE_NAME = "farm_registry_service"
@@ -70,7 +71,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_allowed_origins_list,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=[
         "Authorization",
         "Content-Type",
@@ -229,6 +230,16 @@ def list_farmer_farms_endpoint(
     context: RequestContext = Depends(get_request_context),
 ):
     return list_farmer_farms_for_requester(context, farmer_id)
+
+
+@app.delete("/v1/farms/{farm_id}", response_model=FarmResponse)
+def delete_farm_endpoint(farm_id: UUID, context: RequestContext = Depends(get_request_context)):
+    return set_farm_active_for_requester(context, farm_id, False)
+
+
+@app.patch("/v1/farms/{farm_id}/restore", response_model=FarmResponse)
+def restore_farm_endpoint(farm_id: UUID, context: RequestContext = Depends(get_request_context)):
+    return set_farm_active_for_requester(context, farm_id, True)
 
 
 @app.get("/v1/farmers/{farmer_id}/summary", response_model=FarmerFarmSummaryResponse)

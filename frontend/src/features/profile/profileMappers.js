@@ -148,6 +148,20 @@ export function toFpoForm(
   user,
 ) {
   return {
+    profile_version: profile?.profile_version || 1,
+    legal_name: profile?.legal_name || "",
+    display_name: profile?.display_name || "",
+    organisation_type: profile?.organisation_type || "",
+    cin: profile?.cin || "",
+    gstin: profile?.gstin || "",
+    website_url: profile?.website_url || "",
+    organisation_description: profile?.organisation_description || "",
+    operating_since_year: numberFormValue(profile?.operating_since_year),
+    registered_address_line_1: profile?.registered_address_line_1 || "",
+    registered_address_line_2: profile?.registered_address_line_2 || "",
+    women_member_count: numberFormValue(profile?.women_member_count),
+    small_marginal_member_count: numberFormValue(profile?.small_marginal_member_count),
+    declared_area_acres: numberFormValue(profile?.declared_area_acres),
     fpo_name:
       profile?.fpo_name || "",
     registration_number:
@@ -157,6 +171,7 @@ export function toFpoForm(
     registration_type:
       profile?.registration_type
       || "",
+    registration_authority: profile?.registration_authority || "",
     date_of_registration:
       dateOnly(
         profile
@@ -188,6 +203,7 @@ export function toFpoForm(
       profile?.contact_email
       || user?.email
       || "",
+    preferred_language: profile?.preferred_language || "en",
     profile_image_url:
       profile?.profile_image_url
       || "",
@@ -212,6 +228,7 @@ export function toFpoForm(
       || "",
     pincode:
       profile?.pincode || "",
+    postal_code: profile?.postal_code || "",
     office_address:
       profile?.office_address
       || "",
@@ -323,17 +340,39 @@ export function buildFpoPayload(
   values,
   dirtyFields,
   setupRequired,
+  currentProfileVersion,
 ) {
   const keys = dirtyKeys(dirtyFields);
   const payload = {};
+
+  if (!setupRequired) {
+    const version = currentProfileVersion ?? values.profile_version;
+    if (version !== undefined && version !== null) {
+      payload.profile_version = Number(version);
+    }
+  }
 
   const shouldInclude = (field) =>
     setupRequired || keys.has(field);
 
   const fields = [
+    "legal_name",
+    "display_name",
+    "organisation_type",
+    "cin",
+    "gstin",
+    "website_url",
+    "organisation_description",
+    "operating_since_year",
+    "registered_address_line_1",
+    "registered_address_line_2",
+    "women_member_count",
+    "small_marginal_member_count",
+    "declared_area_acres",
     "fpo_name",
     "registration_number",
     "registration_type",
+    "registration_authority",
     "date_of_registration",
     "promoted_by",
     "promoting_institution_name",
@@ -342,9 +381,11 @@ export function buildFpoPayload(
     "contact_phone",
     "alternate_phone",
     "contact_email",
+    "preferred_language",
     "profile_image_url",
     "gram_panchayat",
     "pincode",
+    "postal_code",
     "office_address",
     "member_count",
     "active_member_count",

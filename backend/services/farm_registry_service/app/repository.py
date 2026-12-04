@@ -32,9 +32,11 @@ FARM_SELECT = """
     h3_cell_count,
     area_acres,
     bbox,
+    boundary_hash,
     is_active,
     created_at,
     updated_at
+    ,location_latitude, location_longitude, location_accuracy_m, location_source, location_captured_at
 """
 
 
@@ -96,7 +98,9 @@ def create_farm(data: dict[str, Any]) -> dict[str, Any]:
             h3_cells,
             h3_cell_count,
             area_acres,
-            bbox
+            bbox,
+            boundary_hash
+            ,location_latitude, location_longitude, location_accuracy_m, location_source, location_captured_at
         )
         VALUES (
             :farmer_id,
@@ -119,7 +123,9 @@ def create_farm(data: dict[str, Any]) -> dict[str, Any]:
             CAST(:h3_cells AS bigint[]),
             :h3_cell_count,
             :area_acres,
-            CAST(:bbox AS jsonb)
+            CAST(:bbox AS jsonb),
+            :boundary_hash
+            ,:location_latitude, :location_longitude, :location_accuracy_m, :location_source, :location_captured_at
         )
         RETURNING {FARM_SELECT};
         """
@@ -146,6 +152,12 @@ def create_farm(data: dict[str, Any]) -> dict[str, Any]:
         "h3_cell_count": data["h3_cell_count"],
         "area_acres": data.get("area_acres"),
         "bbox": json.dumps(data.get("bbox")),
+        "boundary_hash": data.get("boundary_hash"),
+        "location_latitude": data.get("location_latitude"),
+        "location_longitude": data.get("location_longitude"),
+        "location_accuracy_m": data.get("location_accuracy_m"),
+        "location_source": data.get("location_source"),
+        "location_captured_at": data.get("location_captured_at"),
     }
     try:
         with engine.begin() as conn:
@@ -165,6 +177,16 @@ def get_farm(farm_id: UUID | str) -> dict[str, Any] | None:
         LIMIT 1;
         """
     )
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(query, {"farm_id": str(farm_id)}).mappings().first()
+            return dict(row) if row else None
+    except SQLAlchemyError as exc:
+        raise FarmRegistryRepositoryError(f"Failed to read farm: {exc}") from exc
+
+
+def get_farm_any_status(farm_id: UUID | str) -> dict[str, Any] | None:
+    query = text(f"SELECT {FARM_SELECT} FROM farms WHERE farm_id = :farm_id LIMIT 1;")
     try:
         with engine.connect() as conn:
             row = conn.execute(query, {"farm_id": str(farm_id)}).mappings().first()
@@ -201,8 +223,9 @@ def list_farms(
     block_name: str | None = None,
     limit: int = 100,
     offset: int = 0,
+    include_inactive: bool = False,
 ) -> list[dict[str, Any]]:
-    where = ["is_active = TRUE"]
+    where = [] if include_inactive else ["is_active = TRUE"]
     params: dict[str, Any] = {
         "limit": limit,
         "offset": offset,
@@ -238,11 +261,25 @@ def list_farms(
 
 
 def list_farms_by_farmer(farmer_id: UUID | str) -> list[dict[str, Any]]:
-    return list_farms(farmer_id=farmer_id)
+    return list_farms(farmer_id=farmer_id, include_inactive=True)
 
 
 def list_farms_by_fpo(fpo_id: UUID | str) -> list[dict[str, Any]]:
     return list_farms(fpo_id=fpo_id)
+
+
+def set_farm_active(farm_id: UUID | str, is_active: bool) -> dict[str, Any] | None:
+    query = text(f"""
+        UPDATE farms SET is_active = :is_active, updated_at = now()
+        WHERE farm_id = :farm_id
+        RETURNING {FARM_SELECT};
+    """)
+    try:
+        with engine.begin() as conn:
+            row = conn.execute(query, {"farm_id": str(farm_id), "is_active": is_active}).mappings().first()
+            return dict(row) if row else None
+    except SQLAlchemyError as exc:
+        raise FarmRegistryRepositoryError(f"Failed to update farm status: {exc}") from exc
 
 
 def get_farmer_summary(farmer_id: UUID | str) -> dict[str, Any]:
@@ -297,6 +334,7 @@ def update_farm_derived_fields(
     h3_cell_count: int | None = None,
     area_acres: float | None = None,
     bbox: list[float] | None = None,
+    boundary_hash: str | None = None,
 ) -> dict[str, Any] | None:
     query = text(
         f"""
@@ -309,6 +347,7 @@ def update_farm_derived_fields(
             h3_cell_count = COALESCE(:h3_cell_count, h3_cell_count),
             area_acres = COALESCE(:area_acres, area_acres),
             bbox = COALESCE(CAST(:bbox AS jsonb), bbox),
+            boundary_hash = COALESCE(:boundary_hash, boundary_hash),
             updated_at = now()
         WHERE farm_id = :farm_id
           AND is_active = TRUE
@@ -324,6 +363,7 @@ def update_farm_derived_fields(
         "h3_cell_count": h3_cell_count,
         "area_acres": area_acres,
         "bbox": json.dumps(bbox) if bbox is not None else None,
+        "boundary_hash": boundary_hash,
     }
     try:
         with engine.begin() as conn:

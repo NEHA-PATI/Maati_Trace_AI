@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { MapContainer, Marker, Polygon, TileLayer, useMap } from "react-leaflet";
 import { Satellite } from "lucide-react";
+import LiveGpsNavigation from "@/features/navigation/LiveGpsNavigation";
 import "leaflet/dist/leaflet.css";
 import {
-  getLandMetric,
   interpretLandMetric,
   LAND_METRIC_KEYS,
   METRIC_STATUSES,
@@ -17,9 +17,19 @@ import {
 
 function normalizeRing(geometry) {
   if (!geometry) return [];
-  if (geometry.type === "Polygon") return geometry.coordinates?.[0] || [];
-  if (geometry.type === "MultiPolygon") return geometry.coordinates?.[0]?.[0] || [];
-  return [];
+  const ring = geometry.type === "Polygon"
+    ? geometry.coordinates?.[0]
+    : geometry.type === "MultiPolygon"
+      ? geometry.coordinates?.[0]?.[0]
+      : [];
+  return (ring || []).map((point) => {
+    if (Array.isArray(point)) return [Number(point[0]), Number(point[1])];
+    if (typeof point === "string") {
+      const parts = point.trim().split(/[\s,]+/).map(Number);
+      return [parts[0], parts[1]];
+    }
+    return [NaN, NaN];
+  }).filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat));
 }
 
 function toLatLng(ring) {
@@ -36,7 +46,7 @@ function boundsFromRing(ring) {
   ];
 }
 
-function colorFor(value, parameter) {
+function colorFor(value, parameter, localize) {
   const num = Number(value);
   if (value === null || value === undefined || Number.isNaN(num)) return "rgba(148,163,184,0.35)";
 
@@ -44,7 +54,7 @@ function colorFor(value, parameter) {
     return interpretCalculatedMetric(parameter, value).color;
   }
   if (LAND_METRIC_KEYS.includes(parameter)) {
-    return interpretLandMetric(parameter, value).color;
+    return interpretLandMetric(parameter, value, localize).color;
   }
 
   const normalized = Math.max(0, Math.min(1, parameter === "temperature" || parameter === "cloud" ? num / 100 : (num + 0.2) / 1.2));
@@ -53,11 +63,11 @@ function colorFor(value, parameter) {
   return `rgba(${Math.round(220 - normalized * 120)}, ${Math.round(180 + normalized * 55)}, ${Math.round(90 + normalized * 50)}, 0.62)`;
 }
 
-function FitBounds({ bounds }) {
+function FitBounds({ bounds, maxZoom }) {
   const map = useMap();
   useEffect(() => {
-    if (bounds) map.fitBounds(bounds, { padding: [20, 20], animate: true });
-  }, [bounds, map]);
+    if (bounds) map.fitBounds(bounds, { padding: [24, 24], maxZoom, animate: false });
+  }, [bounds, map, maxZoom]);
   return null;
 }
 
@@ -80,6 +90,11 @@ export default function LandGridMap({
   selectedGridCellId,
   showH3Layer = false,
   onGridCellHover,
+  locked = false,
+  localize = (value) => value,
+  maxZoom = 19,
+  navigationDestination = null,
+  onClearNavigation,
 }) {
   const [ready, setReady] = useState(false);
   const polygon = normalizeRing(farm?.polygon_geojson);
@@ -92,8 +107,6 @@ export default function LandGridMap({
     ...cell,
     ring: toLatLng(normalizeRing(cell.geometry || cell.cell_polygon_geojson)),
   })), [h3Cells]);
-  const selectedMetric = getLandMetric(selectedParameter);
-
   useEffect(() => {
     const id = window.requestAnimationFrame(() => setReady(true));
     return () => window.cancelAnimationFrame(id);
@@ -122,21 +135,27 @@ export default function LandGridMap({
           </div>
         )}
       </div> */}
-      <div className="overflow-hidden rounded-3xl border border-gray-200 shadow-xl">
+      <div className="aspect-square overflow-hidden rounded-3xl border border-gray-200 shadow-xl md:aspect-auto md:h-[640px]">
         <MapContainer
           center={bounds[0]}
           zoom={17}
-          className="h-[640px] w-full"
-          scrollWheelZoom
+          maxZoom={maxZoom}
+          className="h-full w-full"
+          scrollWheelZoom={!locked}
           zoomControl
+          dragging
+          doubleClickZoom
+          boxZoom
+          keyboard
+          touchZoom
           attributionControl={false}
         >
           <TileLayer
             url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
             attribution='Tiles &copy; Esri'
-            maxZoom={19}
+            maxZoom={maxZoom}
           />
-          <FitBounds bounds={bounds} />
+          <FitBounds bounds={bounds} maxZoom={maxZoom} />
           <MapClickClear onClick={() => {}} />
           {polygon.length >= 3 && (
             <Polygon positions={toLatLng(polygon)} pathOptions={{ color: "#ff3b30", weight: 3, fillColor: "#ff3b30", fillOpacity: 0.15 }} />
@@ -155,7 +174,7 @@ export default function LandGridMap({
                 pathOptions={{
                   color: selected ? "#ffffff" : "rgba(15,23,42,0.8)",
                   weight: selected ? 3 : 1,
-                  fillColor: colorFor(value, selectedParameter),
+                  fillColor: colorFor(value, selectedParameter, localize),
                   fillOpacity: 0.7,
                   dashArray: selected ? undefined : "2 4",
                 }}
@@ -175,6 +194,7 @@ export default function LandGridMap({
             />
           ))}
           {polygon.length >= 3 && <Marker position={toLatLng(polygon)[0]} />}
+          <LiveGpsNavigation destination={navigationDestination} onClear={onClearNavigation} />
           {!ready && <div />}
         </MapContainer>
       </div>

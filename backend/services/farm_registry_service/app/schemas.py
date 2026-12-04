@@ -37,6 +37,11 @@ class FarmRegisterRequest(StrictModel):
     planting_date: date | None = None
     polygon: dict[str, Any]
     h3_resolution: int = Field(default=12, ge=7, le=12)
+    location_latitude: float | None = Field(default=None, ge=-90, le=90)
+    location_longitude: float | None = Field(default=None, ge=-180, le=180)
+    location_accuracy_m: float | None = Field(default=None, ge=0, le=100000)
+    location_source: Literal["gps", "google_maps", "manual", "search", "mapped"] | None = None
+    location_captured_at: datetime | None = None
 
     @field_validator(
         "farm_name",
@@ -86,9 +91,15 @@ class FarmResponse(StrictModel):
     h3_cell_count: int
     area_acres: Decimal | None = None
     bbox: list[float] | None = None
+    boundary_hash: str | None = None
     is_active: bool
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    location_latitude: float | None = None
+    location_longitude: float | None = None
+    location_accuracy_m: float | None = None
+    location_source: str | None = None
+    location_captured_at: datetime | None = None
 
 
 class InternalFarmResponse(FarmResponse):
